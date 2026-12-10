@@ -1,0 +1,87 @@
+# Workflow Ventas para macOS
+
+Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.1: canales asistidos, sin sincronización ni envío automático.** Arranca con una ficha ficticia identificada como DEMO. No usa la sesión de ChatGPT/Codex como backend.
+
+## Instalar en esta Mac
+
+Requiere macOS 14 o posterior y las herramientas de desarrollo de Xcode (Swift 5.9+). Compilada y probada en Apple Silicon con macOS 26.5.2 / Swift 6.3.3.
+
+```sh
+./scripts/install.sh
+```
+
+Construye, firma localmente, copia a `~/Applications/Workflow Ventas.app` y abre la app. Una instalación anterior se mueve a una copia con fecha. Para abrir después, usá Finder → tu carpeta de usuario → Aplicaciones → Workflow Ventas. El menú de la barra superior permite reabrir la ventana o salir; cerrar la ventana mantiene la app abierta.
+
+Para generar solamente el bundle:
+
+```sh
+./scripts/build-app.sh
+open 'dist/Workflow Ventas.app'
+```
+
+El bundle contiene el ejecutable y no requiere Codex abierto. La firma es ad hoc para esta Mac; distribuir a otras Macs requiere Developer ID, hardened runtime y notarización con una cuenta Apple autorizada. No se desactivan protecciones de macOS. `dist/` y `.build/` no se versionan.
+
+## Primer recorrido
+
+1. Elegí **Lucía · ejemplo**. Leé la conversación y la necesidad en el panel central.
+2. Editá el borrador del panel derecho; revisá su fuente y los adjuntos si agregaste alguno.
+3. Elegí **Revisar simulación**, comprobá el contenido completo y aprobá esa revisión.
+4. Escribí una nota del ensayo, confirmá el resultado ficticio y registrá el envío simulado. Simulá después el registro externo. Todo queda identificado como simulación en Historial.
+5. Cerrá con Salir y reabrí: se conservan fichas, borradores, revisiones y resultados.
+
+Para un contacto real, usá **Importar prospecto** con ID estable del origen, teléfono internacional ya verificado (solo dígitos, sin adivinar prefijos), canal, necesidad e historial relevante. Las importaciones son manuales y no crean ni actualizan prospectos en XPortal. En **Editar contexto** podés guardar producto, necesidad, objeciones, compromisos y una fecha acordada antes de la cual no se debe contactar; esto exige regenerar y revisar la propuesta. Una ficha ya importada se vuelve a abrir por su ID; no se fusionan contactos por nombre.
+
+En WhatsApp, **Abrir original** usa exclusivamente el perfil de Chrome cuyo nombre visible es `Ventas`. Se lee solo el mapa de nombres de perfiles de Chrome, nunca cookies, contraseñas ni la sesión del navegador. Si falta el perfil o es ambiguo, se bloquea. La cuenta de WhatsApp debe verificarse visualmente: el nombre del perfil no demuestra qué número está conectado.
+
+En la revisión real, abrí el canal original, comprobá el último historial y repetí la cuenta y el teléfono. **Confirmar y preparar envío manual** guarda una sola revisión aprobada. Después copiá el texto, pegalo y agregá los archivos en el canal. El envío lo hacés vos. **Confirmar que lo envié manualmente** exige una referencia y tu confirmación de que el envío coincide exactamente. No se marca entrega o lectura. Si cambiaste el mensaje fuera de la app, no confirmes que se envió esta revisión exacta.
+
+Si no podés determinar el resultado, marcá **No puedo confirmar el resultado**. No hay reintento automático. Conciliá en el canal: confirmá el envío existente o, solo si comprobaste su ausencia, registrá evidencia con **Conciliar: verifiqué que NO hubo envío**. Esto descarta la aprobación y exige una propuesta nueva.
+
+## Qué funciona y qué falta
+
+| Función | Estado real |
+| --- | --- |
+| Ventana de tres paneles, búsqueda y vistas | Implementada |
+| Fichas e historial de conversaciones | Carga manual, almacenamiento privado |
+| Generación de propuestas | Reglas locales y edición; no IA generativa |
+| Indicaciones al regenerar | Guía visible para edición humana; no promesa de interpretación por IA |
+| Revisión de texto, enlaces y adjuntos | Implementada; archivos privados con SHA-256 |
+| WhatsApp Web | Apertura en perfil Ventas + copiar texto aprobado + resultado manual |
+| XPortal interno | Abrir prospectos, seleccionar ID y verificar vendedor manualmente; API y envío no verificados |
+| Sincronización de conversaciones / llegada de mensajes | No conectada; incorporar mensajes manualmente desactualiza el borrador |
+| Registro de gestiones en XPortal | Manual; la app conserva el pendiente hasta confirmar la referencia verificada |
+| Estado comercial | Separado de mensaje y tarea; no se cambia al enviar |
+| Seguimientos | Guardados localmente en hora de Córdoba; no sincronizados con XPortal |
+| Notificaciones y barra de menú | Implementadas; permiso configurable, sin datos personales en el aviso |
+| Audios | Pegar transcripción y marcar dudas; transcripción automática pendiente |
+| Catálogo comercial | Fuente oficial de heladerías comprobada; agregar recursos verificados manualmente |
+| IA externa | No configurada ni requerida; no se transmiten conversaciones a un proveedor |
+
+Los seguimientos futuros pueden producir notificaciones locales si lo habilitás en Integraciones. No producen envíos. Los vencidos aparecen en la bandeja de Seguimientos. No contactar bloquea propuestas enviables y cancela la tarea comercial local. La misma conversación reprocesada no mueve fechas.
+
+## Datos, seguridad y recuperación
+
+Datos privados en `~/Library/Application Support/Workflow Ventas/`: `workspace.json`, archivos adjuntos y bloqueo de instancia. Permisos de carpeta 0700 y archivos 0600, escritura atómica y lectura posterior. Se rechaza una segunda instancia que use la misma carpeta. Si el archivo está corrupto, la app informa el error y no lo sustituye por una demo. Respaldá esta carpeta con la app cerrada. No hay cifrado adicional del historial: depende de la cuenta de macOS y FileVault.
+
+El registro de auditoría conserva identidad interna, revisión y resultado; la revisión aprobada conserva texto, cuenta, destinatario y hashes. No se emiten conversaciones ni credenciales por consola. El repositorio público contiene únicamente código, documentación y datos ficticios. La app no necesita credenciales: el navegador conserva su propia autenticación. Existe un adaptador de Llavero para futuras credenciales explícitas; no hay pantalla de claves ni proveedor externo habilitado.
+
+La cola conserva intención antes de un posible efecto. Un reinicio durante `sending` o `approved` recupera `uncertain`; jamás reenvía. La aprobación manual pendiente sigue pendiente tras reiniciar. No hay cambio automático de canal. Si falla el registro después de un envío confirmado, se retoma solo el registro.
+
+## Desarrollo y pruebas
+
+```sh
+swift test
+swift build -c release
+```
+
+- `Sources/WorkflowCore`: modelos, reglas comerciales, generación local, revisiones, cola, auditoría y persistencia.
+- `Sources/WorkflowVentas`: SwiftUI/AppKit, barra de menú, notificaciones y adaptadores asistidos.
+- `Tests/WorkflowCoreTests`: escenarios de aprobación, identidad, concurrencia, reinicios, fallos, adjuntos y persistencia; transportes ficticios, sin enviar a contactos reales.
+- [Arquitectura y referencia](docs/architecture.md)
+- [Integraciones verificadas y límites](docs/integrations.md)
+- [Contrato futuro de Ventas, aún no implementado](docs/backend-contract.md)
+- [Validación](docs/validation.md)
+
+## Referencia y licencia
+
+Se inspeccionó `darioravello89/workflow-app` en `dda8e98f8c9e571a8a80258ad898a7dc2ffe8315`: README, documentación de reglas/migración, cliente de aprobaciones y separación Core/Desktop. No se encontró un archivo de licencia. Esta app es una implementación independiente: no copia código, iconos ni componentes de esa referencia. Reutiliza conceptos de revisión/hash, evidencias y conciliación. Los endpoints CTO y permisos de `workflow.review` no se utilizan para Ventas. La licencia de distribución del código nuevo queda a definir por su titular.

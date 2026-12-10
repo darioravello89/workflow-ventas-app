@@ -119,6 +119,11 @@ struct HistoryView: View {
                         }
                     }.padding(18).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
                 }
+                DisclosureGroup("Revisiones móviles (\((model.data.remoteReviews ?? []).count))") {
+                    VStack(alignment:.leading,spacing:16) {ForEach((model.data.remoteReviews ?? []).reversed()) {r in
+                        VStack(alignment:.leading,spacing:6) {Text(r.review.recipientName).font(.headline);Text(r.state);if let comment=r.comment {Text(comment)}}
+                    }}.padding(.top,12)
+                }
                 DisclosureGroup("Solicitudes de enfoque y skills (\((model.data.assistanceRequests ?? []).count))") {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach((model.data.assistanceRequests ?? []).reversed()) { r in
@@ -183,10 +188,13 @@ struct SettingsView: View {
                     do { try LoginStartup.setEnabled(enabled); login = LoginStartup.configured } catch { model.error = error.localizedDescription }
                 }))
                 Toggle("Avisar próximos seguimientos", isOn: Binding(get: { model.notifications }, set: { model.notificationSetting($0) }))
+                Toggle("Mostrar ficha de demostración", isOn:$model.showDemo)
+                Button(model.api.signedIn ? "Ver conexión de XPortal" : "Conectar XPortal") {model.showConnection=true}
+                Text(model.connectionStatus).foregroundStyle(.secondary)
                 Divider()
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Canales").font(.system(size: 17, weight: .semibold))
-                    Text("Entrada manual · envío manual").foregroundStyle(.secondary)
+                    Text("Lectura automática con adaptadores · envío asistido").foregroundStyle(.secondary)
                     HStack {
                         Button("Abrir WhatsApp Ventas") { do { try ChromeSalesAdapter.open(URL(string: "https://web.whatsapp.com")!) } catch { model.error = error.localizedDescription } }
                         Button("Abrir XPortal") { do { try XPortalAdapter.open() } catch { model.error = error.localizedDescription } }
@@ -195,8 +203,9 @@ struct SettingsView: View {
                 DisclosureGroup("Estado de las conexiones") {
                     VStack(alignment: .leading, spacing: 14) {
                         Text((try? ChromeSalesAdapter.salesProfile()) == nil ? "WhatsApp: perfil Ventas no disponible." : "WhatsApp: perfil Ventas encontrado. Verificá la cuenta en Chrome.")
-                        Text("XPortal: autenticación vendedor y sincronización pendientes.")
-                        Text("Los historiales se cargan manualmente. No hay lectura en vivo ni confirmación automática de entrega.")
+                        Text(model.connectionStatus)
+                        Text("WhatsApp Web necesita la extensión emparejada. Lee automáticamente la conversación abierta, sin recorrer otros chats.")
+                        Text("XPortal sincroniza por sesión propia. No se presupone entrega ni lectura del mensaje.")
                     }.foregroundStyle(.secondary).padding(.top, 12)
                 }
                 DisclosureGroup("Aprobación en iPhone y Android") { RemoteApprovalInfo().padding(.top, 12) }

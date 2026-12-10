@@ -44,6 +44,80 @@ public protocol VerifiedTransport {
     private func locked(_ draftID: UUID) -> Bool {
         workspace.operations.contains { $0.review.draftID == draftID && $0.state != .discarded }
     }
+    public func synchronize(_ input: InputConversation) throws {
+        guard input.account == input.channel.account, Self.validPhone(input.phone), input.sourceRevision.count == 64,
+              !input.id.isEmpty, input.messages.count <= 500 else { throw WorkflowError.blocked("La entrada automática no tiene identidad o cuenta verificable.") }
+        let id = "remote:" + input.id
+        if let index=workspace.prospects.firstIndex(where: {$0.id==id}),workspace.prospects[index].sourceRevision==input.sourceRevision {
+            if input.observedAt > workspace.prospects[index].syncedAt {
+                var next=workspace;next.prospects[index].syncedAt=input.observedAt;try storage.save(next);workspace=next
+            }
+            return
+        }
+        guard Set(input.messages.map(\.id)).count==input.messages.count else { throw WorkflowError.blocked("La fuente devolvió identificadores de mensaje duplicados.") }
+        try commit(id,"Conversación sincronizada automáticamente; se preservan estado y seguimientos") { w in
+            var messages: [ChatMessage] = input.messages.map { item in
+                var m=ChatMessage(text:item.text,incoming:item.incoming,date:item.date);m.externalID=item.id;return m
+            }
+            if let i=w.prospects.firstIndex(where: {$0.id==id}) {
+                let old=w.prospects[i]
+                guard old.phone==input.phone,old.channel==input.channel else { throw WorkflowError.blocked("Cambió la identidad de origen. Se requiere resolver el conflicto.") }
+                let incomingIDs=Set(messages.compactMap(\.externalID))
+                let older=old.messages.filter { $0.externalID != nil && !incomingIDs.contains($0.externalID!) && ($0.date < (messages.first?.date ?? Date.distantFuture)) }
+                messages=older+messages
+                w.prospects[i].messages=messages;w.prospects[i].version+=1;w.prospects[i].sourceRevision=input.sourceRevision;w.prospects[i].syncedAt=input.observedAt
+                w.prospects[i].historyTruncated=input.historyTruncated
+                for j in w.drafts.indices where w.drafts[j].prospectID==id {w.drafts[j].stale=true}
+            } else {
+                var p=Prospect(id:id,name:input.name.isEmpty ? input.phone : input.name,phone:input.phone,verified:true,channel:input.channel,business:"",need:"Consulta recibida por "+input.channel.title,messages:messages)
+                p.sourceID=input.id;p.sourceRevision=input.sourceRevision;p.syncedAt=input.observedAt;p.historyTruncated=input.historyTruncated
+                w.prospects.append(p);w.drafts.append(DraftGenerator.generate(for:p))
+            }
+        }
+    }
+    public func prepareRemoteReview(_ draftID:UUID) throws -> RemoteReview {
+        let r=try review(draftID);let p=try prospect(r.prospectID)
+        guard !p.demo,let source=p.sourceID,let version=p.sourceRevision else {throw WorkflowError.blocked("La aprobación móvil requiere una conversación sincronizada y una identidad verificada.")}
+        guard Date().timeIntervalSince(p.syncedAt)<120 else {throw WorkflowError.blocked("La lectura del canal está desactualizada. Actualizá antes de publicar.")}
+        guard r.attachments.isEmpty else {throw WorkflowError.blocked("El visor móvil de adjuntos todavía no está habilitado. Revisalos en esta Mac.")}
+        if let existing=workspace.remoteReviews?.last(where: {$0.review.draftID==draftID && $0.review.hash==r.hash && !["invalidated","changes_requested"].contains($0.state)}) {return existing}
+        let remote=RemoteReview(review:r,sourceID:source,sourceRevision:version,state:"publishing")
+        try commit(r.id.uuidString,"Intención durable de publicación móvil; todavía sin aprobación") {w in w.remoteReviews=(w.remoteReviews ?? [])+[remote]}
+        return remote
+    }
+    public func remoteIsCurrent(_ r:RemoteReview) -> Bool {
+        guard let p=try? prospect(r.review.prospectID),let current=try? review(r.review.draftID) else{return false}
+        return Date().timeIntervalSince(p.syncedAt)<120 && p.sourceRevision==r.sourceRevision && current.hash==r.review.hash
+    }
+    public func recordRemoteReceipt(_ reviewID:UUID, receipt:RemoteReceipt) throws {
+        guard let remote=workspace.remoteReviews?.first(where: {$0.id==reviewID}) else {throw WorkflowError.blocked("No existe la publicación local.")}
+        if remote.state=="approved",remote.remoteID==receipt.id,remote.remoteHash==receipt.remoteHash {return}
+        guard remoteIsCurrent(remote),
+              receipt.revision==remote.review.revision,receipt.currentRevision==receipt.revision,
+              receipt.localHash==remote.review.hash,receipt.sourceId==remote.sourceID,receipt.sourceRevision==remote.sourceRevision,
+              receipt.remoteHash.count==64,remote.remoteHash==nil || remote.remoteHash==receipt.remoteHash else {throw WorkflowError.blocked("La decisión móvil no corresponde a la revisión o conversación vigente.")}
+        if remote.state=="approved" { return }
+        try commit(reviewID.uuidString,"Recibo móvil verificado para la revisión exacta") {w in
+            guard let i=w.remoteReviews?.firstIndex(where: {$0.id==reviewID}) else{return}
+            w.remoteReviews![i].remoteID=receipt.id;w.remoteReviews![i].remoteHash=receipt.remoteHash
+            if receipt.state=="answered",let answer=receipt.answer,receipt.answeredAt != nil {
+                if answer.decision=="approve" {
+                    w.remoteReviews![i].state="approved"
+                    var r=remote.review;r.approvedAt=receipt.answeredAt!
+                    w.operations.append(SendOperation(review:r,state:.awaitingManual,evidence:"Aprobación remota verificada en XPortal Mobile. Falta envío manual."))
+                    if let j=w.drafts.firstIndex(where: {$0.id==r.draftID}) {w.drafts[j].state = .awaitingManual}
+                } else if answer.decision=="request_changes",!answer.comment.isEmpty {
+                    w.remoteReviews![i].state="changes_requested";w.remoteReviews![i].comment=answer.comment
+                } else {throw WorkflowError.blocked("Respuesta móvil no válida.")}
+            } else if receipt.state=="pending" {w.remoteReviews![i].state="pending"}
+            else {throw WorkflowError.blocked("La consulta móvil fue reemplazada o no tiene resultado comprobado.")}
+        }
+    }
+    public func markRemoteInvalidated(_ id:UUID) throws {
+        try commit(id.uuidString,"Revisión móvil invalidada por cambios locales o entrantes") {w in
+            if let i=w.remoteReviews?.firstIndex(where: {$0.id==id}) {w.remoteReviews![i].state="invalidated"}
+        }
+    }
     public func addProspect(_ p: Prospect) throws {
         guard !p.id.isEmpty, !p.name.isEmpty, p.demo || (p.verified && Self.validPhone(p.phone)) else { throw WorkflowError.blocked("Ingresá un ID estable y teléfono internacional verificado, solo dígitos, sin cambiar prefijos.") }
         guard !workspace.prospects.contains(where: { $0.id == p.id || (!p.phone.isEmpty && $0.phone == p.phone) }) else { throw WorkflowError.blocked("Ya existe el ID o teléfono. Abrí la ficha existente.") }
@@ -190,6 +264,7 @@ public protocol VerifiedTransport {
         guard let op = workspace.operations.first(where: { $0.id == id }), op.state == .awaitingManual else { throw WorkflowError.blocked("No hay una revisión manual vigente para copiar.") }
         let p = try prospect(op.review.prospectID)
         let d = try draft(op.review.draftID)
+        if p.sourceID != nil,Date().timeIntervalSince(p.syncedAt)>120 {throw WorkflowError.blocked("La lectura del canal está desactualizada. Actualizá antes de preparar el envío.")}
         guard !p.doNotContact, !d.stale, p.version == op.review.conversationVersion, p.phone == op.review.phone, p.channel == op.review.channel else { throw WorkflowError.blocked("La conversación o el destinatario cambió. No copies esta revisión. Conciliá el resultado pendiente.") }
         for a in op.review.attachments {
             guard let bytes = try? Data(contentsOf: URL(fileURLWithPath: a.path)), digest(bytes) == a.sha256 else { throw WorkflowError.blocked("El archivo aprobado cambió o no está disponible.") }

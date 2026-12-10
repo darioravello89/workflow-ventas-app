@@ -1,6 +1,6 @@
 # Workflow Ventas para macOS
 
-Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.2: canales asistidos, sin sincronización ni envío automático.** Arranca con una ficha ficticia identificada como DEMO. No usa la sesión de ChatGPT/Codex como backend.
+Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.3: cliente de sincronización y aprobación móvil implementados; activación productiva pendiente del backend y del vínculo de Chrome. El envío continúa asistido.** Las fichas de demostración se muestran solo al habilitarlas en Configuración. No usa la sesión de ChatGPT/Codex como backend.
 
 ## Instalar en esta Mac
 
@@ -21,9 +21,17 @@ open 'dist/Workflow Ventas.app'
 
 El bundle contiene el ejecutable y no requiere Codex abierto. La firma es ad hoc para esta Mac; distribuir a otras Macs requiere Developer ID, hardened runtime y notarización con una cuenta Apple autorizada. No se desactivan protecciones de macOS. `dist/` y `.build/` no se versionan.
 
+## Conectar los canales y aprobar desde el celular
+
+La interfaz sigue el prototipo solicitado: cabecera azul, estado de la última lectura, bandeja lateral y panel de detalle claro. Usá **Conectar canales** para iniciar una sesión propia de XPortal y configurar el vínculo de Chrome. La app actualiza las fuentes y decisiones cada 30 segundos. No hace falta copiar conversaciones cuando el adaptador está activo.
+
+**Todavía no está activado de punta a punta en producción:** el puente se entregó en el [PR de backend 750](https://github.com/darioravello89/xgestionbackend/pull/750), en borrador y sin desplegar. WhatsApp Web requiere instalar y emparejar la extensión; su cobertura es la conversación individual abierta, no todos los chats cerrados. Ver [estado, límites y activación](docs/connection-v3.md).
+
+**Pedir aprobación en el celular** publica la revisión exacta y recupera Aprobar/Pedir cambios desde la bandeja existente de XPortal Mobile. No concede permisos CTO a vendedor. Aprobar prepara un envío asistido; no envía por sí solo. Los adjuntos se bloquean para revisión móvil mientras falte el visor seguro.
+
 ## Primer recorrido
 
-1. Elegí **Lucía · ejemplo**. Leé la conversación y la necesidad en el panel central.
+1. En Configuración, activá **Mostrar ficha de demostración** y elegí **Lucía · ejemplo**. Leé la conversación y la necesidad en el panel central.
 2. Editá el borrador del panel derecho; revisá su fuente y los adjuntos si agregaste alguno.
 3. Elegí **Revisar simulación**, comprobá el contenido completo y aprobá esa revisión.
 4. Escribí una nota del ensayo, confirmá el resultado ficticio y registrá el envío simulado. Simulá después el registro externo. Todo queda identificado como simulación en Historial.
@@ -50,13 +58,13 @@ Se revisó la bandeja existente de XPortal Mobile para iPhone y Android. Ya admi
 | Función | Estado real |
 | --- | --- |
 | Ventana de tres paneles, búsqueda y vistas | Implementada |
-| Fichas e historial de conversaciones | Carga manual, almacenamiento privado |
+| Fichas e historial de conversaciones | Sincronización implementada con IDs y huellas; pendiente activar el backend y Chrome |
 | Generación de propuestas | Reglas locales y edición; no IA generativa |
 | Indicaciones al regenerar | Guía visible para edición humana; no promesa de interpretación por IA |
 | Revisión de texto, enlaces y adjuntos | Implementada; archivos privados con SHA-256 |
-| WhatsApp Web | Apertura en perfil Ventas + copiar texto aprobado + resultado manual |
-| XPortal interno | Abrir prospectos, seleccionar ID y verificar vendedor manualmente; API y envío no verificados |
-| Sincronización de conversaciones / llegada de mensajes | No conectada; incorporar mensajes manualmente desactualiza el borrador |
+| WhatsApp Web | Extensión + host de lectura de conversación abierta preparados; instalación/vínculo y captura real pendientes. Envío manual |
+| XPortal interno y bot web de Ventas | Adaptador de lectura preparado en PR 750; aún no desplegado. Envío asistido |
+| Sincronización / decisiones móviles | Cliente implementado; PR backend 750 pendiente de validación completa y despliegue |
 | Registro de gestiones en XPortal | Manual; la app conserva el pendiente hasta confirmar la referencia verificada |
 | Estado comercial | Separado de mensaje y tarea; no se cambia al enviar |
 | Seguimientos | Guardados localmente en hora de Córdoba; no sincronizados con XPortal |
@@ -72,7 +80,7 @@ Los seguimientos futuros pueden producir notificaciones locales si lo habilitás
 
 Datos privados en `~/Library/Application Support/Workflow Ventas/`: `workspace.json`, archivos adjuntos y bloqueo de instancia. Permisos de carpeta 0700 y archivos 0600, escritura atómica y lectura posterior. Se rechaza una segunda instancia que use la misma carpeta. Si el archivo está corrupto, la app informa el error y no lo sustituye por una demo. Respaldá esta carpeta con la app cerrada. No hay cifrado adicional del historial: depende de la cuenta de macOS y FileVault.
 
-El registro de auditoría conserva identidad interna, revisión y resultado; la revisión aprobada conserva texto, cuenta, destinatario y hashes. No se emiten conversaciones ni credenciales por consola. El repositorio público contiene únicamente código, documentación y datos ficticios. La app no necesita credenciales: el navegador conserva su propia autenticación. Existe un adaptador de Llavero para futuras credenciales explícitas; no hay pantalla de claves ni proveedor externo habilitado.
+El registro de auditoría conserva identidad interna, revisión y resultado; la revisión aprobada conserva texto, cuenta, destinatario y hashes. No se emiten conversaciones ni credenciales por consola. El repositorio público contiene únicamente código, documentación y datos ficticios. La conexión de XPortal usa una sesión propia y guarda sus tokens en el Llavero; la contraseña no se persiste. Chrome conserva su autenticación, sin extracción de cookies. No hay proveedor de IA externo habilitado.
 
 La cola conserva intención antes de un posible efecto. Un reinicio durante `sending` o `approved` recupera `uncertain`; jamás reenvía. La aprobación manual pendiente sigue pendiente tras reiniciar. No hay cambio automático de canal. Si falla el registro después de un envío confirmado, se retoma solo el registro.
 
@@ -88,7 +96,7 @@ swift build -c release
 - `Tests/WorkflowCoreTests`: escenarios de aprobación, identidad, concurrencia, reinicios, fallos, adjuntos y persistencia; transportes ficticios, sin enviar a contactos reales.
 - [Arquitectura y referencia](docs/architecture.md)
 - [Integraciones verificadas y límites](docs/integrations.md)
-- [Contrato futuro de Ventas, aún no implementado](docs/backend-contract.md)
+- [Contrato inicial y ampliaciones futuras](docs/backend-contract.md)
 - [Validación](docs/validation.md)
 
 ## Referencia y licencia

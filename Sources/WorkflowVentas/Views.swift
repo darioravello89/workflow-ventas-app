@@ -5,50 +5,64 @@ import WorkflowCore
 private let accent = Color(red: 0.04, green: 0.44, blue: 0.72)
 struct MainView: View {
     @EnvironmentObject var model: AppModel
-    @State private var adding = false
-    let sections = [("Por revisar", "tray.full"), ("Sin responder", "bubble.left"), ("Seguimientos", "calendar"), ("Envíos e historial", "clock.arrow.circlepath"), ("Integraciones", "gearshape")]
+    @State private var adding=false
+    private let navy=Color(red:0.02,green:0.12,blue:0.25)
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(nsImage: XSoftBrand.mark).resizable().scaledToFit().frame(width: 34, height: 34)
-                Text("Workflow Ventas").font(.title2.bold())
+        VStack(spacing:0) {
+            HStack(spacing:14) {
+                Image(nsImage:XSoftBrand.mark).resizable().scaledToFit().frame(width:38,height:38).padding(6).background(.white,in:RoundedRectangle(cornerRadius:10))
+                VStack(alignment:.leading,spacing:4) {Text("Workflow Ventas").font(.title2.bold());Text("XSoft · conversaciones y aprobaciones").font(.system(size:14))}
                 Spacer()
-                Text("Envío manual").font(.system(size: 14)).foregroundStyle(.secondary)
-                Button { adding = true } label: { Label("Nuevo prospecto", systemImage: "plus") }
-            }.padding(.horizontal, 20).padding(.vertical, 14)
-            Divider()
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(sections, id: \.0) { title, symbol in
-                        Button { model.section = title } label: {
-                            HStack { Image(systemName: symbol).frame(width: 22); Text(title); Spacer() }
-                                .padding(.horizontal, 12).padding(.vertical, 10)
-                                .background(model.section == title ? accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                                .foregroundStyle(model.section == title ? accent : .primary)
-                        }.buttonStyle(.plain).padding(.horizontal, 10)
-                    }
-                    Divider().padding(12)
-                    if model.section != "Integraciones" && model.section != "Envíos e historial" {
-                        TextField("Buscar prospecto", text: $model.search).textFieldStyle(.roundedBorder).padding(.horizontal, 14)
-                        HStack { Text("\(model.prospects.count) prospectos").font(.system(size: 14)).foregroundStyle(.secondary); Spacer() }.padding(.horizontal, 16).padding(.vertical, 8)
-                        ScrollView { LazyVStack(spacing: 8) { ForEach(model.prospects) { p in ProspectRow(prospect: p).onTapGesture { model.selectedID = p.id } } }.padding(.horizontal, 10) }
-                    } else { Spacer() }
-                    Text("Datos locales · Córdoba").font(.system(size: 13)).foregroundStyle(.secondary).padding(16)
-                }.padding(.top, 14).frame(width: 230).background(Color(nsColor: .controlBackgroundColor))
-                Divider()
-                if model.section == "Integraciones" { SettingsView() }
-                else if model.section == "Envíos e historial" { HistoryView() }
-                else if let p = model.selected {
-                    ConversationView(prospect: p).id(p.id).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Divider()
-                    DraftView(prospect: p).id(p.id).frame(width: 365)
-                } else {
-                    ContentUnavailableView("Elegí un prospecto", systemImage: "bubble.left", description: Text("Importá una ficha para preparar tu primera respuesta.")).frame(maxWidth: .infinity)
+                Button("Conectar canales") {model.showConnection=true}.buttonStyle(.bordered).tint(.white)
+            }.foregroundStyle(.white).padding(22).background(navy)
+            HStack(spacing:14) {
+                VStack(alignment:.leading,spacing:5) {
+                    Text(model.lastVerified.map {"Última lectura verificada · \(Cordoba.display($0))"} ?? "Sin lectura verificada").font(.system(size:15,weight:.medium))
+                    Text(model.connectionStatus).font(.system(size:14)).foregroundStyle(.secondary).lineLimit(2)
                 }
-            }
-        }.tint(accent)
-        .sheet(isPresented: $adding) { ImportView().environmentObject(model) }
-        .alert("No se pudo completar la acción", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button("Entendido") { model.error = nil } } message: { Text(model.error ?? "") }
+                Spacer()
+                Button("Aprobaciones") {model.section="Envíos e historial"}
+                Button {Task {await model.sync()}} label: {Label("Actualizar",systemImage:"arrow.clockwise")}.buttonStyle(.borderedProminent)
+            }.padding(.horizontal,22).padding(.vertical,14).background(Color(red:0.96,green:0.98,blue:1))
+            Divider()
+            HStack(alignment:.top,spacing:16) {
+                VStack(alignment:.leading,spacing:16) {
+                    HStack {Text("Prospectos").font(.headline);Spacer();Text("\(model.prospects.count)").font(.system(size:14)).foregroundStyle(.secondary)}
+                    HStack {Button("Pendientes") {model.section="Por revisar"};Button("Historial") {model.section="Envíos e historial"}}
+                    TextField("Buscar prospecto",text:$model.search).textFieldStyle(.roundedBorder)
+                    ScrollView {LazyVStack(spacing:10) {ForEach(model.prospects) {p in ProspectRow(prospect:p).onTapGesture {model.selectedID=p.id;if model.section=="Integraciones" || model.section=="Envíos e historial" {model.section="Por revisar"}}}}}
+                    if model.prospects.isEmpty {Text("No hay conversaciones para mostrar.").font(.system(size:15)).foregroundStyle(.secondary)}
+                    Spacer(minLength:0)
+                    Divider()
+                    HStack {
+                        Menu("Ver") {
+                            Button("Por revisar") {model.section="Por revisar"}
+                            Button("Sin responder") {model.section="Sin responder"}
+                            Button("Seguimientos") {model.section="Seguimientos"}
+                            Button("Configuración") {model.section="Integraciones"}
+                            Button("Carga manual opcional") {adding=true}
+                        }
+                        Spacer();Button {model.section="Integraciones"} label:{Image(systemName:"gearshape")}
+                    }
+                }.padding(16).frame(width:270).frame(maxHeight:.infinity).background(.white,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(Color.gray.opacity(0.18)))
+                Group {
+                    if model.section=="Integraciones" {SettingsView()}
+                    else if model.section=="Envíos e historial" {HistoryView()}
+                    else if let p=model.selected {
+                        HStack(spacing:0) {ConversationView(prospect:p).id(p.id);Divider();DraftView(prospect:p).id(p.id).frame(width:355)}
+                    } else {
+                        VStack(spacing:16) {
+                            Text("Conectá tus canales de Ventas").font(.title2.bold())
+                            Text("Las conversaciones aparecerán acá automáticamente.\nDespués podrás revisar la propuesta en esta Mac o en XPortal Mobile.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                            Button("Configurar conexión") {model.showConnection=true}.buttonStyle(.borderedProminent)
+                        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                    }
+                }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.white,in:RoundedRectangle(cornerRadius:10)).clipShape(RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(Color.gray.opacity(0.18)))
+            }.padding(18).background(Color(red:0.945,green:0.96,blue:0.985))
+        }.tint(accent).preferredColorScheme(.light)
+        .sheet(isPresented:$adding) {ImportView().environmentObject(model)}
+        .sheet(isPresented:$model.showConnection) {ConnectionView().environmentObject(model)}
+        .alert("No se pudo completar la acción",isPresented:Binding(get:{model.error != nil},set:{if !$0 {model.error=nil}})) {Button("Entendido") {model.error=nil}} message:{Text(model.error ?? "")}
     }
 }
 struct ProspectRow: View {
@@ -177,6 +191,12 @@ struct DraftView: View {
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft)
                     if d.state == .draft {
                         Button { do { review = try model.engine?.review(d.id) } catch { model.error = error.localizedDescription } } label: { Label(prospect.demo ? "Revisar simulación" : "Revisar y aprobar", systemImage: "checkmark.shield").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(d.stale || prospect.doNotContact)
+                        if !prospect.demo,prospect.sourceID != nil {
+                            Button("Pedir aprobación en el celular") {Task {await model.publishCurrentReview()}}.disabled(model.remoteBusy || d.stale)
+                            if let remote=model.data.remoteReviews?.last(where:{$0.review.draftID==d.id}) {
+                                Text(remote.state=="pending" ? "Pendiente en XPortal Mobile" : remote.state=="publishing" ? "Publicación por comprobar" : remote.state=="changes_requested" ? "Cambios pedidos: \(remote.comment ?? "")" : remote.state).font(.system(size:14)).foregroundStyle(.secondary)
+                            }
+                        }
                         HStack {
                             Button("Cambiar enfoque") { assistanceKind = "Cambiar enfoque" }
                             Button("Pedir una skill") { assistanceKind = "Solicitar skill" }
@@ -252,12 +272,37 @@ struct AssistanceEditor: View {
     }
 }
 struct RemoteApprovalInfo: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("XPortal Mobile · iPhone y Android").font(.system(size: 17, weight: .semibold))
-            Text("Ya existe la bandeja Aprobar / Pedir cambios del CTO. La conexión de Ventas todavía está pendiente; esta propuesta no se envió al celular.").font(.system(size: 14)).foregroundStyle(.secondary)
-            Text("Hace falta un puente autorizado de Ventas que publique y recupere la decisión de esta revisión exacta. No se usan permisos CTO como permisos de vendedor.").font(.system(size: 14)).foregroundStyle(.secondary)
+    @EnvironmentObject var model:AppModel
+    var body:some View {
+        VStack(alignment:.leading,spacing:10) {
+            Text("XPortal Mobile · iPhone y Android").font(.headline)
+            Text(model.mobileStatus).foregroundStyle(.secondary)
+            Text("La propuesta aparece en la bandeja existente de WORKFLOW del revisor autorizado. Aprobar o pedir cambios vuelve a esta revisión exacta. El envío permanece asistido.").font(.system(size:14)).foregroundStyle(.secondary)
+            Button(model.api.signedIn ? "Actualizar decisiones" : "Conectar XPortal") {if model.api.signedIn {Task {await model.sync()}} else {model.showConnection=true}}
         }
+    }
+}
+struct ConnectionView:View {
+    @EnvironmentObject var model:AppModel
+    @Environment(\.dismiss) var dismiss
+    @State private var username="vendedor"
+    @State private var password=""
+    var body:some View {
+        VStack(alignment:.leading,spacing:20) {
+            HStack {Text("Conectar Ventas").font(.title2.bold());Spacer();Button("Cerrar") {dismiss()}}
+            Text("XPortal usa una sesión propia y guarda sus tokens en el Llavero de esta Mac.").foregroundStyle(.secondary)
+            if model.api.signedIn {
+                Text(model.connectionStatus)
+                Button("Actualizar ahora") {Task {await model.sync()}}
+                Button("Cerrar sesión") {Task {await model.disconnect()}}
+            } else {
+                TextField("Usuario de XPortal",text:$username).textFieldStyle(.roundedBorder)
+                SecureField("Contraseña",text:$password).textFieldStyle(.roundedBorder)
+                Button(model.connecting ? "Conectando…" : "Iniciar sesión y sincronizar") {let secret=password;password="";Task {await model.connect(username:username,password:secret)}}.buttonStyle(.borderedProminent).disabled(username.isEmpty || password.isEmpty || model.connecting)
+            }
+            Divider()
+            BrowserSetupView()
+        }.padding(28).frame(width:620).font(.system(size:17)).preferredColorScheme(.light)
     }
 }
 

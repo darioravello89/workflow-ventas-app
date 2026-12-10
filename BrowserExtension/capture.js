@@ -1,0 +1,34 @@
+// Read-only adapter. Never clicks chats, types, sends messages, reads cookies or executes conversation content.
+(() => {
+  'use strict';
+  let timer;
+  function dateFromLabel(label) {
+    const m=/\[(\d{1,2}):(\d{2})(?::\d{2})?,\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})\]/.exec(label||'');
+    if(!m)return null;
+    const year=Number(m[5])<100?2000+Number(m[5]):Number(m[5]);
+    const date=new Date(`${year}-${m[4].padStart(2,'0')}-${m[3].padStart(2,'0')}T${m[1].padStart(2,'0')}:${m[2]}:00-03:00`);
+    return Number.isNaN(date.getTime())?null:date.toISOString();
+  }
+  async function capture() {
+    const main=document.querySelector('#main');if(!main)return;
+    const nodes=[...main.querySelectorAll('[data-id]')].filter(e=>e.querySelector('[data-pre-plain-text]'));
+    const ids=nodes.map(e=>e.getAttribute('data-id')||'');
+    if(ids.some(x=>x.includes('@g.us')))return;
+    const phones=[...new Set(ids.map(x=>/(?:true|false)_(\d{8,15})@c\.us_/.exec(x)?.[1]).filter(Boolean))];
+    if(phones.length!==1)return;
+    const phone=phones[0];
+    const messages=[];
+    for(const el of nodes.slice(-100)) {
+      const id=el.getAttribute('data-id');const label=el.querySelector('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text');
+      const date=dateFromLabel(label);if(!id||!date)continue;
+      const incoming=id.startsWith('false_');
+      const text=[...el.querySelectorAll('.selectable-text')].map(e=>e.textContent||'').join('\n').slice(0,10000);
+      if(text)messages.push({id,text,incoming,date});
+    }
+    if(!messages.length)return;
+    const name=main.querySelector('header [title]')?.getAttribute('title')||phone;
+    await chrome.runtime.sendMessage({type:'snapshot',snapshot:{phone,name,messages,observedAt:new Date().toISOString()}}).catch(()=>{});
+  }
+  new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(capture,1500);}).observe(document.body,{subtree:true,childList:true,characterData:true});
+  setInterval(capture,15000);capture();
+})();

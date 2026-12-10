@@ -2,9 +2,9 @@ import Foundation
 import CryptoKit
 
 public enum Channel: String, Codable, CaseIterable, Identifiable {
-    case whatsapp, xportal
+    case whatsapp, xportal, webchat
     public var id: String { rawValue }
-    public var title: String { self == .whatsapp ? "WhatsApp Web" : "WhatsApp de XPortal" }
+    public var title: String { self == .whatsapp ? "WhatsApp Web" : self == .webchat ? "Chat web de Ventas" : "WhatsApp de XPortal" }
     public var account: String { self == .whatsapp ? "Ventas" : "vendedor" }
 }
 public enum MessageState: String, Codable {
@@ -26,6 +26,7 @@ public enum MessageState: String, Codable {
 }
 public struct ChatMessage: Codable, Identifiable, Equatable {
     public var id: UUID = UUID()
+    public var externalID: String?
     public var text: String
     public var incoming: Bool
     public var date: Date = Date()
@@ -64,6 +65,9 @@ public struct Prospect: Codable, Identifiable, Equatable {
     public var taskState: String = "Pendiente"
     public var messages: [ChatMessage]
     public var version: Int = 1
+    public var sourceID: String?
+    public var sourceRevision: String?
+    public var historyTruncated: Bool?
     public var syncedAt: Date
     public var demo: Bool
     public init(id: String, name: String, phone: String, verified: Bool, channel: Channel, business: String, need: String, messages: [ChatMessage], demo: Bool = false) {
@@ -133,6 +137,7 @@ public struct Workspace: Codable, Equatable {
     public var operations: [SendOperation] = []
     public var audit: [Audit] = []
     public var assistanceRequests: [AssistanceRequest]?
+    public var remoteReviews: [RemoteReview]?
     public init() {}
 }
 public enum WorkflowError: LocalizedError {

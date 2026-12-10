@@ -1,6 +1,6 @@
 # Revisión del mecanismo existente y los inputs de Ventas
 
-Inspección de código del 10/12/2026. La existencia de código no prueba despliegue, permisos de vendedor ni una app móvil actualizada en un dispositivo real.
+Registro de la inspección inicial de código del 10/12/2026. **Actualización:** el cliente y el puente se implementaron después en 0.3; ver [estado vigente y activación](connection-v3.md). Las limitaciones de este documento describen el punto de partida. La existencia de código no prueba despliegue, permisos de vendedor ni una app móvil actualizada en un dispositivo real.
 
 ## Lo que ya estaba armado
 

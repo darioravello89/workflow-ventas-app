@@ -1,6 +1,6 @@
 # Contrato de integración futuro (NO implementado)
 
-Esta es una propuesta de capacidades, no documentación de endpoints existentes. La entrega no modifica XPortal ni su base de datos.
+Esta fue la propuesta inicial de capacidades. El puente aditivo de lectura/aprobación se implementó posteriormente en el PR de backend 750 y su estado vigente está en [Conexión 0.3](connection-v3.md). Las capacidades de envío verificado y registro automático de este documento siguen siendo futuras. No modifica XPortal ni su base de datos por sí mismo.
 
 Antes de definir rutas debe verificarse el backend con el equipo autorizado y la cuenta vendedor. No reutilizar el Área CTO por similitud de nombres.
 

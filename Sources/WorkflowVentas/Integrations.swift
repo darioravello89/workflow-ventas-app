@@ -44,6 +44,19 @@ struct XPortalAdapter {
     // The operator selects stable ID and verifies vendedor in the portal UI.
 }
 enum KeychainVault {
+    static func read(service: String) throws -> String? {
+        let key:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.xsoft.workflow-ventas",kSecAttrAccount as String:service,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var result:CFTypeRef?
+        let status=SecItemCopyMatching(key as CFDictionary,&result)
+        if status==errSecItemNotFound{return nil}
+        guard status==errSecSuccess,let data=result as? Data else{throw WorkflowError.blocked("No se pudo recuperar la sesión del Llavero.")}
+        return String(data:data,encoding:.utf8)
+    }
+    static func remove(service:String) throws {
+        let key:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.xsoft.workflow-ventas",kSecAttrAccount as String:service]
+        let status=SecItemDelete(key as CFDictionary)
+        guard status==errSecSuccess || status==errSecItemNotFound else{throw WorkflowError.blocked("No se pudo cerrar la sesión guardada.")}
+    }
     static func save(_ value: String, service: String) throws {
         let key: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.xsoft.workflow-ventas", kSecAttrAccount as String: service]
         let data: [String: Any] = [kSecValueData as String: Data(value.utf8)]

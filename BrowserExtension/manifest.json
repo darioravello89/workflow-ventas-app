@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "XSoft \u00b7 Workflow Ventas",
+  "version": "0.3.0",
+  "description": "Lectura local de la conversaci\u00f3n abierta en WhatsApp Web del perfil Ventas. No env\u00eda mensajes.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0QZkNk2qj8T7ZjGmJgXPg5yn/u0D9bUOavvkxj6BpTSpgTQTJaYf1xIj48hM40SzTpnbZ1vlMvZdBaU5J8+Ank9z49uLEhtEkmHZNdI1zRXk56adQSqkig43fjJuI0K4b5Js87y8EGhW9p9ygn/uNZHGQc5QWIc2B1h/GY6U43CaEEHyO7KXXL/a7vnjGRsWpb7gp2Wewa86Z4EzRa9iGvEun+zx3/7Ob+FZt64B4y08NidRlKG+6eK3DlVi0/Q1DRc99V+bo4ZSSAlaDXzgDI4YaXrZc156KC1eLa6MUZPj7yy5+HCUaM8c9FTsb2nIGumo4q+0dW5jpFmwqpSKywIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://web.whatsapp.com/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "capture.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Configurar Workflow Ventas"
+  }
+}

@@ -8,6 +8,9 @@ swift scripts/make-icon.swift Assets/xsoft-mark.png dist/XSoft.iconset
 iconutil -c icns dist/XSoft.iconset -o "$APP/Contents/Resources/XSoft.icns"
 cp Assets/xsoft-mark.png "$APP/Contents/Resources/xsoft-mark.png"
 cp .build/release/WorkflowVentas "$APP/Contents/MacOS/WorkflowVentas"
+cp .build/release/WorkflowBrowserHost "$APP/Contents/MacOS/WorkflowBrowserHost"
+mkdir -p "$APP/Contents/Resources/BrowserExtension"
+cp BrowserExtension/* "$APP/Contents/Resources/BrowserExtension/"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -18,8 +21,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>WorkflowVentas</string>
 <key>CFBundleIconFile</key><string>XSoft</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>0.3.0</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>

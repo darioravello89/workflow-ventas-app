@@ -76,3 +76,14 @@ Estos límites se muestran también en Integraciones y en el README. La versión
 - No se reinició la Mac ni se cerró la sesión del usuario para probar el próximo login; el registro y proceso actuales están verificados.
 - Se añadió una prueba de solicitudes de skill/enfoque: no aprueban, no envían y una nueva redacción invalida la revisión previa. Total final: 22 pruebas, 0 fallos.
 - La aprobación remota se inspeccionó en los repositorios existentes de Backend y XPortal Mobile. No se publicó ninguna consulta ni se probaron permisos CTO con vendedor.
+
+
+## Actualización 0.3: adaptadores y aprobación móvil
+
+- Swift: 32 pruebas correctas, 0 fallos. Se agregaron 10 escenarios de sincronización idempotente, conflicto de identidad, lectura antigua, revisión móvil, cambios solicitados, duplicados y persistencia.
+- Backend: 10 pruebas focales Jest correctas, con Node 22.12.0 y dobles de sesión/Prisma/bandeja. PR 750 en borrador. No se ejecutaron build/lint globales ni MySQL en un checkout completo: son gates pendientes, no aprobados.
+- Extensión: cuatro pruebas Node correctas para permisos mínimos, ausencia de acciones de envío, identidad ausente y rechazo de origen incorrecto.
+- Release: ejecutables macOS y host nativo compilados, app empaquetada y firma ad hoc verificada; instalada en esta Mac. El host está registrado con un único allowed_origin de extensión.
+- Comparación visual con la referencia adjunta: cabecera azul oscuro, fondo claro, dos paneles, estado de lectura y botones de Aprobaciones/Actualizar. Se inspeccionó la ventana instalada y el formulario de Conectar canales; no se introdujo contraseña ni se capturaron conversaciones reales en el repositorio.
+- Estado no conectado visible, demo oculta por defecto. La lectura automática de origen real no fue acreditada.
+- Backend productivo: ruta nueva respondió 404. Móvil real/push, inicio de sesión vendedor y captura del DOM de WhatsApp siguen pendientes. El depurador del perfil Ventas no estuvo adjunto al intentar inspeccionarlo; no se sustituyó por otra sesión.

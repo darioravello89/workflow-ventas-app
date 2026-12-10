@@ -19,5 +19,6 @@ if [[ -e "$TARGET" ]]; then
 fi
  ditto "dist/Workflow Ventas.app" "$TARGET"
 codesign --verify --deep --strict "$TARGET"
+./scripts/configure-browser-host.sh
 ./scripts/configure-login.sh
 echo "Instalada en $TARGET"

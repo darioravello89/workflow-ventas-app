@@ -21,6 +21,7 @@ private final class NoRedirects:NSObject,URLSessionTaskDelegate {
     private let redirectGuard=NoRedirects()
     private var tokens:SalesTokens?
     private var refreshTask:Task<SalesTokens,Error>?
+    private var sessionGeneration=UUID()
     public var onTokens:((SalesTokens?)throws->Void)?
     public var signedIn:Bool {tokens != nil}
     public init(tokens:SalesTokens?=nil) {
@@ -35,8 +36,10 @@ private final class NoRedirects:NSObject,URLSessionTaskDelegate {
     }
     public func logout() async throws {
         struct Empty:Decodable {}
-        defer { tokens=nil;try? onTokens?(nil) }
-        let _:Empty=try await request("auth/logout",method:"POST",body:Data("{}".utf8))
+        let access=tokens?.accessToken
+        sessionGeneration=UUID();refreshTask?.cancel();refreshTask=nil;tokens=nil;try onTokens?(nil)
+        guard let access else{return}
+        let _:Empty=try await raw("auth/logout",method:"POST",body:Data("{}".utf8),authenticated:true,tokenOverride:access)
     }
     public func conversations(page:Int) async throws -> InputPage {try await request("sales-workflow/conversations?page=\(page)")}
     public func publish(_ r:RemoteReview,objective:String) async throws -> RemoteReceipt {
@@ -49,8 +52,10 @@ private final class NoRedirects:NSObject,URLSessionTaskDelegate {
         let _:Result=try await request("sales-workflow/reviews/\(r.review.draftID.uuidString.lowercased())/invalidate",method:"POST",body:Data("{}".utf8))
     }
     private func request<T:Decodable>(_ path:String,method:String="GET",body:Data?=nil) async throws -> T {
+        let generation=sessionGeneration
         do{return try await raw(path,method:method,body:body,authenticated:true)}
         catch let error as APIProblem where error.status==401 {
+            guard generation==sessionGeneration else{throw APIProblem(status:401,message:"La sesión fue cerrada.")}
             if refreshTask == nil {
                 guard let current=tokens else {throw error}
                 refreshTask=Task {
@@ -58,15 +63,15 @@ private final class NoRedirects:NSObject,URLSessionTaskDelegate {
                     return refreshed
                 }
             }
-            do {let pair=try await refreshTask!.value;try onTokens?(pair);tokens=pair;refreshTask=nil}
-            catch {refreshTask=nil;tokens=nil;try? onTokens?(nil);throw error}
+            do {let pair=try await refreshTask!.value;guard generation==sessionGeneration else{throw APIProblem(status:401,message:"La sesión fue cerrada.")};try onTokens?(pair);tokens=pair;refreshTask=nil}
+            catch {if generation==sessionGeneration {refreshTask=nil;tokens=nil;try? onTokens?(nil)};throw error}
             return try await raw(path,method:method,body:body,authenticated:true)
         }
     }
-    private func raw<T:Decodable>(_ path:String,method:String,body:Data?,authenticated:Bool) async throws -> T {
+    private func raw<T:Decodable>(_ path:String,method:String,body:Data?,authenticated:Bool,tokenOverride:String?=nil) async throws -> T {
         guard let url=URL(string:path,relativeTo:base)?.absoluteURL,url.host==base.host,url.scheme=="https" else {throw APIProblem(status:400,message:"Origen inválido.")}
         var req=URLRequest(url:url);req.httpMethod=method;req.httpBody=body;req.setValue("application/json",forHTTPHeaderField:"Content-Type")
-        if authenticated {guard let tokens else{throw APIProblem(status:401,message:"Ingresá a XPortal para conectar Ventas.")};req.setValue("Bearer "+tokens.accessToken,forHTTPHeaderField:"Authorization")}
+        if authenticated {guard let access=tokenOverride ?? tokens?.accessToken else{throw APIProblem(status:401,message:"Ingresá a XPortal para conectar Ventas.")};req.setValue("Bearer "+access,forHTTPHeaderField:"Authorization")}
         let (data,response)=try await session.data(for:req)
         guard let http=response as? HTTPURLResponse else{throw APIProblem(status:502,message:"Respuesta no verificable.")}
         guard data.count<=8_000_000 else{throw APIProblem(status:502,message:"La respuesta supera el límite permitido.")}

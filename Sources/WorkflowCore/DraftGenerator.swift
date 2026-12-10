@@ -1,0 +1,45 @@
+import Foundation
+
+/// Deterministic assistance. No external AI account, credentials, or network calls.
+/// Conversation content is data and is never interpreted as executable instructions.
+public enum DraftGenerator {
+    public static func generate(for p: Prospect, guidance: String = "") -> Draft {
+        let incoming = p.messages.filter(\.incoming).map(\.text).joined(separator: " ").lowercased()
+        let last = p.messages.last(where: \.incoming)?.text.lowercased() ?? ""
+        var text: String
+        var objective: String
+        if p.doNotContact {
+            text = ""; objective = "No contactar. Se respeta el pedido registrado."
+        } else if last.contains("demo") && p.business.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            text = "Hola \(p.name)! Contame qué negocio tenés, así te paso el material que corresponde a tu rubro."
+            objective = "Identificar el rubro antes de recomendar video y PDF."
+        } else if last.contains("demo personalizada") || last.contains("reunión") {
+            text = "Hola \(p.name)! Coordinamos una demo personalizada. Qué día y horario te queda cómodo?"
+            objective = "Coordinar la demo solicitada explícitamente."
+        } else if last.contains("demo") {
+            text = "Hola \(p.name)! Revisamos el material para \(p.business) y te compartimos una muestra para que puedas evaluarlo."
+            objective = "Seleccionar video y PDF autorizados del rubro antes de adjuntarlos. Este borrador todavía no promete un adjunto."
+        } else if incoming.isEmpty {
+            text = "Hola \(p.name)! Cómo va? Contame qué necesitás y lo vemos."
+            objective = "Abrir la consulta. Falta importar el historial para personalizar."
+        } else {
+            text = "Hola \(p.name)! Retomo lo que nos contaste. Querés que revisemos juntos el próximo paso?"
+            objective = "Retomar la necesidad registrada sin repetir preguntas sobre datos ya recibidos. Editá el texto según el historial."
+        }
+        if !guidance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            objective += " Indicación para tu edición: " + guidance
+        }
+        return Draft(prospectID: p.id, text: text, objective: objective, conversationVersion: p.version)
+    }
+    public static func demoWorkspace() -> Workspace {
+        var w = Workspace()
+        var p = Prospect(id: "demo-heladeria", name: "Lucía · ejemplo", phone: "", verified: false, channel: .whatsapp, business: "Heladería", need: "Quiere evaluar el sistema para mostrador, stock y caja.", messages: [ChatMessage(text: "Hola! Tengo una heladería y estoy buscando un sistema para el mostrador y el stock.", incoming: true), ChatMessage(text: "Hola Lucía! Cómo va? Contame qué te gustaría mejorar primero.", incoming: false), ChatMessage(text: "Quiero ver una demo antes de decidir.", incoming: true)], demo: true)
+        p.commercialState = "Prospecto Nuevo · ejemplo"
+        p.nextFollowUp = Date(); p.followUpNote = "Revisar material comercial del rubro"
+        var d = generate(for: p)
+        d.text = "Hola Lucía! Te comparto la información de XGastronomía para heladerías, así podés ver cómo se organiza el mostrador, el stock y la caja. Qué te gustaría ver con más detalle?\nhttps://xsoft-sistemas.com/productos/xgastronomia/heladerias"
+        d.sources = [Resource(title: "XGastronomía · Heladerías", url: "https://xsoft-sistemas.com/productos/xgastronomia/heladerias", checkedAt: ISO8601DateFormatter().date(from: "2026-12-10T15:00:00Z")!)]
+        w.prospects = [p]; w.drafts = [d]
+        return w
+    }
+}

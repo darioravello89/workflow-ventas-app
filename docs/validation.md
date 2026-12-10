@@ -1,0 +1,65 @@
+# Validación del 10/12/2026
+
+Entorno: MacBook Apple Silicon (arm64), macOS 26.5.2, Xcode / Swift 6.3.3. Hora America/Argentina/Cordoba.
+
+## Compilación e instalación
+
+- `swift test`: **21 pruebas, 0 fallos** en el estado final del código.
+- `swift build -c release`: **correcto**.
+- `scripts/build-app.sh`: bundle `.app` generado, firma ad hoc aplicada y verificada.
+- `plutil -lint dist/Workflow Ventas.app/Contents/Info.plist`: **OK**.
+- `codesign --verify --deep --strict` sobre la app instalada: **correcto**.
+- `scripts/install.sh`: instalada en `~/Applications/Workflow Ventas.app`; arranque nativo confirmado.
+
+## Casos automatizados
+
+1. Sin aprobación explícita no se invoca el transporte.
+2. Editar texto o referencias invalida la revisión abierta.
+3. Mensaje entrante posterior bloquea la propuesta anterior y exige regenerar.
+4. Cuenta, destinatario y versión incorrectos bloquean el envío.
+5. Cambiar destinatario/canal invalida la verificación y revisión anteriores.
+6. Doble clic secuencial y reinicio no repiten el envío.
+7. Doble clic concurrente durante un transporte suspendido observa la intención durable y no duplica.
+8. Reinicio durante envío recupera resultado incierto y bloquea otra propuesta.
+9. Timeout produce resultado incierto y nunca reintenta.
+10. No contactar bloquea revisión y programación de tarea; cancela la tarea comercial local.
+11. Fecha acordada de espera bloquea revisión y seguimiento adelantados.
+12. Envío exitoso con fallo posterior de registro conserva el envío y solo permite retomar registro.
+13. Aprobación asistida permanece pendiente hasta confirmación manual con evidencia; doble confirmación rechazada.
+14. Fallo de disco antes de guardar intención impide llamar al transporte.
+15. Fallo de disco después del efecto conserva intención y recupera incierto sin repetir.
+16. Alterar bytes del adjunto o incorporar mensaje nuevo bloquea copiar contenido aprobado.
+17. Persistencia real en disco con bloqueo exclusivo de segunda instancia.
+18. Archivo corrupto no se sobrescribe con datos de demostración.
+19. Reprocesar la conversación no mueve el seguimiento guardado.
+20. Conciliar ausencia de envío exige evidencia y una nueva propuesta/revisión, sin reenvío.
+21. Ante pedido de demo sin rubro se pregunta el negocio, sin inventar material ni pedir reunión.
+
+Los transportes son dobles de prueba y no realizan solicitudes externas. Las pruebas de edición de adjuntos y almacenamiento utilizan carpetas temporales. No se usaron prospectos reales para pruebas de envío.
+
+## Recorrido comprobado en pantalla
+
+Se inspeccionó la app instalada en macOS mediante accesibilidad y captura visual. Se comprobó:
+
+- Ventana de tres paneles con ficha ficticia y advertencias DEMO / modo asistido.
+- Revisión completa con destinatario, cuenta, texto, fuente y huella; aprobación deshabilitada hasta marcar revisión explícita.
+- Aprobación de la simulación mantiene estado Requiere envío manual, sin atribuir envío por aprobar.
+- Confirmación del resultado ficticio con evidencia; envío simulado visible en Historial.
+- Registro externo simulado por separado, sin repetir el envío.
+- Cerrar, reabrir y conservar resultado y registro.
+- Nueva propuesta independiente, con nueva aprobación requerida.
+- Apertura desde Integraciones de WhatsApp Web: la ventana nativa de Chrome confirmó el perfil **Ventas**. No se escribió ni envió ningún mensaje real.
+- Edición del producto en el contexto de ejemplo incrementó versión y bloqueó revisión anterior; regenerar habilitó una nueva revisión.
+- Versión final instalada abre datos ya existentes sin perderlos.
+
+No se pidieron permisos de notificación durante la prueba ni se verificó su presentación en una fecha futura. El botón y la implementación están disponibles, con mensajes genéricos para proteger privacidad. No se ingresaron claves al Llavero porque no hay proveedor externo activo.
+
+## Pendientes externos
+
+- Autenticación vendedor y permisos actuales de XPortal no disponibles en la sesión de Ventas inspeccionada.
+- No se verificó API de Ventas, sincronización, envío interno ni registro remoto automático.
+- No se ensayaron deep links de contacto ni envío real a un teléfono.
+- No se implementó IA externa, transcripción automática ni catálogo remoto autorizado de PDFs/videos.
+- Firma Developer ID y notarización para distribución a otras Macs pendientes; firma local válida para esta instalación.
+
+Estos límites se muestran también en Integraciones y en el README. La versión entregada es una app funcional de revisión y gestión local con envío asistido; no una integración automática terminada.

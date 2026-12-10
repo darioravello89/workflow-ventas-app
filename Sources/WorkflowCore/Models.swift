@@ -117,12 +117,22 @@ public struct Audit: Codable, Identifiable, Equatable {
     public var entity: String
     public var event: String
 }
+public struct AssistanceRequest: Codable, Identifiable, Equatable {
+    public var id = UUID()
+    public var at = Date()
+    public var prospectID: String
+    public var draftID: UUID
+    public var kind: String
+    public var instruction: String
+    public var state: String = "Guardada en esta Mac · no enviada al celular"
+}
 public struct Workspace: Codable, Equatable {
     public var schema = 1
     public var prospects: [Prospect] = []
     public var drafts: [Draft] = []
     public var operations: [SendOperation] = []
     public var audit: [Audit] = []
+    public var assistanceRequests: [AssistanceRequest]?
     public init() {}
 }
 public enum WorkflowError: LocalizedError {

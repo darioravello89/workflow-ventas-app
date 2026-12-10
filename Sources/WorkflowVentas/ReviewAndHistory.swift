@@ -22,9 +22,9 @@ struct ReviewView: View {
                     Text(review.text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(review.attachments) { a in
                         Button { NSWorkspace.shared.open(URL(fileURLWithPath: a.path)) } label: { Label(a.name, systemImage: "doc") }
-                        Text("SHA-256: \(a.sha256)").font(.caption2).textSelection(.enabled)
+                        Text("SHA-256: \(a.sha256)").font(.system(size: 13)).textSelection(.enabled)
                     }
-                    ForEach(review.sources) { source in Text("Fuente: \(source.title)\n\(source.url)").font(.caption).textSelection(.enabled) }
+                    ForEach(review.sources) { source in Text("Fuente: \(source.title)\n\(source.url)").font(.system(size: 14)).textSelection(.enabled) }
                 }.padding(16)
             }.frame(minHeight: 180, maxHeight: 270).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
             if !review.demo {
@@ -32,7 +32,7 @@ struct ReviewView: View {
                 HStack { TextField("Escribí la cuenta: \(review.account)", text: $account); TextField("Repetí el teléfono verificado", text: $phone) }.textFieldStyle(.roundedBorder)
             }
             Toggle("Revisé el historial más reciente, el destinatario, la cuenta y todos los adjuntos.", isOn: $checked).toggleStyle(.checkbox)
-            Text("Revisión \(review.revision) · Huella \(review.hash.prefix(16)) · Una sola operación").font(.caption).foregroundStyle(.secondary)
+            Text("Revisión \(review.revision) · Huella \(review.hash.prefix(16)) · Una sola operación").font(.system(size: 14)).foregroundStyle(.secondary)
             HStack {
                 Spacer()
                 Button(review.demo ? "Aprobar simulación" : "Confirmar y preparar envío manual") {
@@ -66,10 +66,10 @@ struct OperationView: View {
                     if !operation.review.demo {
                         Button("Abrir conversación original") { if let p = model.data.prospects.first(where: { $0.id == operation.review.prospectID }) { model.openOriginal(p) } }
                         ForEach(operation.review.attachments) { a in Button("Mostrar \(a.name)") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: a.path)]) } }
-                        Text("Pegá el texto y agregá los archivos manualmente. Si cambiaste algo en el canal, no confirmes que se envió esta revisión exacta.").font(.caption).foregroundStyle(.secondary)
+                        Text("Pegá el texto y agregá los archivos manualmente. Si cambiaste algo en el canal, no confirmes que se envió esta revisión exacta.").font(.system(size: 14)).foregroundStyle(.secondary)
                     }
                 }
-                Text(operation.review.demo ? "Resultado de la simulación" : "Conciliar resultado manual").font(.headline)
+                Text(operation.review.demo ? "Resultado de la simulación" : "Conciliar resultado manual").font(.system(size: 17, weight: .semibold))
                 TextField(operation.review.demo ? "Nota del ensayo" : "Referencia y hora del mensaje en el canal", text: $evidence, axis: .vertical).textFieldStyle(.roundedBorder)
                 Toggle(operation.review.demo ? "Confirmo el resultado ficticio" : "Verifiqué el envío exacto en la cuenta y teléfono aprobados", isOn: $checked).toggleStyle(.checkbox)
                 Button(operation.review.demo ? "Registrar envío simulado" : "Confirmar que lo envié manualmente") {
@@ -77,12 +77,12 @@ struct OperationView: View {
                 }.disabled(!checked || evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 if operation.state == .awaitingManual { Button("No puedo confirmar el resultado") { model.run { try $0.markUncertain(operation.id) } } }
                 Button("Conciliar: verifiqué que NO hubo envío") { noSend = true }.disabled(evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Text("No se presupone entrega ni lectura. Un resultado incierto bloquea otro envío para este prospecto.").font(.caption).foregroundStyle(.secondary)
+                Text("No se presupone entrega ni lectura. Un resultado incierto bloquea otro envío para este prospecto.").font(.system(size: 14)).foregroundStyle(.secondary)
             }
             if operation.state == .sent && operation.registrationPending {
                 Divider()
-                Text(operation.review.demo ? "Registro externo simulado pendiente" : "Pendiente registrar en XPortal").font(.headline)
-                Text("Mensaje confirmado. Conservá el estado comercial; registrá un resumen de la gestión y verificá que quedó guardado. Esta acción no reenvía el WhatsApp.").font(.caption)
+                Text(operation.review.demo ? "Registro externo simulado pendiente" : "Pendiente registrar en XPortal").font(.system(size: 17, weight: .semibold))
+                Text("Mensaje confirmado. Conservá el estado comercial; registrá un resumen de la gestión y verificá que quedó guardado. Esta acción no reenvía el WhatsApp.").font(.system(size: 14))
                 if !operation.review.demo { Button("Abrir XPortal para registrar") { do { try XPortalAdapter.open() } catch { model.error = error.localizedDescription } } }
                 TextField("Referencia verificada de la actividad", text: $registration).textFieldStyle(.roundedBorder)
                 Button(operation.review.demo ? "Simular registro" : "Confirmar registro verificado") { model.run { try $0.confirmRegistration(operation.id, evidence: registration) } }.disabled(registration.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -97,28 +97,45 @@ struct HistoryView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Envíos e historial").font(.largeTitle.bold())
-                Text("Cada resultado conserva su revisión aprobada. Los resultados simulados están identificados.").foregroundStyle(.secondary)
-                if model.data.operations.isEmpty { ContentUnavailableView("Todavía no hay envíos", systemImage: "tray", description: Text("Aprobá una revisión para empezar el recorrido asistido.")) }
+            VStack(alignment: .leading, spacing: 24) {
+                Text("Historial").font(.title.bold())
+                if model.data.operations.isEmpty { ContentUnavailableView("Todavía no hay envíos", systemImage: "tray") }
                 ForEach(model.data.operations.reversed()) { op in
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack { Text(op.review.recipientName).font(.headline); if op.review.demo { Text("SIMULACIÓN").foregroundStyle(.orange).font(.caption.bold()) }; Spacer(); Text(op.state.title).font(.headline) }
-                            Text("\(op.review.channel.title) · \(op.review.account) · \(op.review.phone) · R\(op.review.revision)").font(.caption).textSelection(.enabled)
-                            Text("Aprobada: \(Cordoba.display(op.review.approvedAt))").font(.caption).foregroundStyle(.secondary)
-                            Text(op.review.text).textSelection(.enabled)
-                            ForEach(op.review.attachments) { a in Text("Adjunto: \(a.name) · SHA-256 \(a.sha256)").font(.caption2).textSelection(.enabled) }
-                            Text("Huella: \(op.review.hash)").font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
-                            OperationView(operation: op)
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack { Text(op.review.recipientName).font(.system(size: 17, weight: .semibold)); Spacer(); Text(op.review.demo ? "Simulación" : op.state.title).foregroundStyle(.secondary) }
+                        Text(Cordoba.display(op.review.approvedAt)).font(.system(size: 14)).foregroundStyle(.secondary)
+                        DisclosureGroup("Ver mensaje y resultado") {
+                            VStack(alignment: .leading, spacing: 16) {
+                                Text("\(op.review.channel.title) · \(op.review.account) · \(op.review.phone)").textSelection(.enabled)
+                                Text(op.review.text).textSelection(.enabled)
+                                OperationView(operation: op)
+                                DisclosureGroup("Datos de la revisión") {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("Revisión \(op.review.revision) · \(op.review.hash)").textSelection(.enabled)
+                                        ForEach(op.review.attachments) { a in Text(a.name + " · " + a.sha256).textSelection(.enabled) }
+                                    }.font(.system(size: 14)).padding(.top, 8)
+                                }
+                            }.padding(.top, 12)
+                        }
+                    }.padding(18).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
                 }
-                Divider(); Text("Auditoría local").font(.title2.bold())
-                ForEach(model.data.audit.reversed()) { event in
-                    HStack(alignment: .top) { Text(Cordoba.display(event.at)).frame(width: 180, alignment: .leading).foregroundStyle(.secondary); Text(event.event) }.font(.caption)
+                DisclosureGroup("Solicitudes de enfoque y skills (\((model.data.assistanceRequests ?? []).count))") {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach((model.data.assistanceRequests ?? []).reversed()) { r in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(r.kind).font(.system(size: 17, weight: .semibold))
+                                Text(r.instruction).textSelection(.enabled)
+                                Text(r.state).font(.system(size: 14)).foregroundStyle(.secondary)
+                            }
+                        }
+                    }.padding(.top, 12)
                 }
-            }.padding(30)
+                DisclosureGroup("Auditoría local") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(model.data.audit.reversed()) { e in VStack(alignment: .leading, spacing: 4) { Text(e.event); Text(Cordoba.display(e.at)).foregroundStyle(.secondary) } }
+                    }.font(.system(size: 14)).padding(.top, 12)
+                }
+            }.padding(28)
         }.frame(maxWidth: .infinity)
     }
 }
@@ -136,7 +153,7 @@ struct ImportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Importar ficha manualmente").font(.title2.bold())
-            Text("No sincroniza XPortal. Usá el ID estable del registro y verificá el teléfono en la conversación original. No alcanza con el nombre.").font(.callout).foregroundStyle(.secondary)
+            Text("No sincroniza XPortal. Usá el ID estable del registro y verificá el teléfono en la conversación original. No alcanza con el nombre.").font(.system(size: 16)).foregroundStyle(.secondary)
             Form {
                 TextField("ID estable de origen", text: $id)
                 TextField("Nombre", text: $name)
@@ -157,46 +174,44 @@ struct ImportView: View {
 }
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @State private var login = LoginStartup.configured
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                Text("Integraciones y configuración").font(.largeTitle.bold())
-                Notice(text: "No hay sesiones de Codex dentro de esta app. Los canales funcionan en modo asistido y requieren tu intervención.", symbol: "info.circle", color: .orange)
-                GroupBox("WhatsApp Web · perfil Ventas") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text((try? ChromeSalesAdapter.salesProfile()) == nil ? "Perfil Ventas no disponible o ambiguo" : "Perfil Ventas detectado por nombre · cuenta de WhatsApp sin verificar")
-                        capability("Lectura", "Manual: pegá el historial relevante")
-                        capability("Borradores", "Reglas locales + edición")
-                        capability("Envío", "Manual, con revisión previa")
-                        capability("Resultado", "Confirmación manual; sin entrega ni lectura")
-                        Button("Abrir WhatsApp en Ventas") { do { try ChromeSalesAdapter.open(URL(string: "https://web.whatsapp.com")!) } catch { model.error = error.localizedDescription } }
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                }
-                GroupBox("XPortal · cuenta vendedor") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Autenticación de Ventas pendiente · API no verificada")
-                        capability("Lectura", "Importación manual; sin sincronización")
-                        capability("Borradores", "Preparación local")
-                        capability("Envío y registro", "Manual en XPortal; seleccionar ID y verificar vendedor")
-                        capability("Resultado", "Confirmación manual del operador")
-                        Button("Abrir XPortal") { do { try XPortalAdapter.open() } catch { model.error = error.localizedDescription } }
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                }
-                GroupBox("Asistencia comercial") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Generador local con reglas. Sin IA externa configurada.")
-                        Text("No genera precios ni condiciones, no lee audios automáticamente y no recomienda enlaces que no hayas verificado. Los documentos y mensajes se tratan como datos.").font(.caption).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                }
-                Toggle("Notificar seguimientos futuros en esta Mac", isOn: Binding(get: { model.notifications }, set: { model.notificationSetting($0) }))
-                Text("Los avisos solo abren un pendiente para revisar. No envían mensajes. La fecha se interpreta en America/Argentina/Cordoba.").font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 24) {
+                Text("Configuración").font(.title.bold())
+                Toggle("Abrir al iniciar sesión en la Mac", isOn: Binding(get: { login }, set: { enabled in
+                    do { try LoginStartup.setEnabled(enabled); login = LoginStartup.configured } catch { model.error = error.localizedDescription }
+                }))
+                Toggle("Avisar próximos seguimientos", isOn: Binding(get: { model.notifications }, set: { model.notificationSetting($0) }))
                 Divider()
-                Text("Almacenamiento privado").font(.headline)
-                Text("~/Library/Application Support/Workflow Ventas\nBorradores, revisiones, archivos y auditoría locales. Nada de esto se guarda en Git.").font(.callout).textSelection(.enabled)
-                Button("Mostrar carpeta de datos") { if let url = model.storage?.directory { NSWorkspace.shared.open(url) } }
-                Text("No se extraen cookies ni contraseñas. No se necesita una clave de IA. El adaptador de Llavero está preparado para futuras credenciales explícitas.").font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Canales").font(.system(size: 17, weight: .semibold))
+                    Text("Entrada manual · envío manual").foregroundStyle(.secondary)
+                    HStack {
+                        Button("Abrir WhatsApp Ventas") { do { try ChromeSalesAdapter.open(URL(string: "https://web.whatsapp.com")!) } catch { model.error = error.localizedDescription } }
+                        Button("Abrir XPortal") { do { try XPortalAdapter.open() } catch { model.error = error.localizedDescription } }
+                    }
+                }
+                DisclosureGroup("Estado de las conexiones") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text((try? ChromeSalesAdapter.salesProfile()) == nil ? "WhatsApp: perfil Ventas no disponible." : "WhatsApp: perfil Ventas encontrado. Verificá la cuenta en Chrome.")
+                        Text("XPortal: autenticación vendedor y sincronización pendientes.")
+                        Text("Los historiales se cargan manualmente. No hay lectura en vivo ni confirmación automática de entrega.")
+                    }.foregroundStyle(.secondary).padding(.top, 12)
+                }
+                DisclosureGroup("Aprobación en iPhone y Android") { RemoteApprovalInfo().padding(.top, 12) }
+                DisclosureGroup("Asistencia y datos privados") {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Borradores con reglas locales, sin IA externa. Los mensajes y documentos se tratan como datos.")
+                        Text("Los avisos usan la hora de Córdoba y nunca envían un mensaje.")
+                        Text("Los datos se conservan fuera de Git, en la carpeta privada de la app. No se extraen cookies ni contraseñas.")
+                        Button("Mostrar carpeta de datos") { if let url = model.storage?.directory { NSWorkspace.shared.open(url) } }
+                    }.foregroundStyle(.secondary).padding(.top, 12)
+                }
+                DisclosureGroup("Cómo funciona el inicio automático") {
+                    Text("Se abre al iniciar sesión en tu cuenta de macOS. Cerrar la ventana la mantiene activa en la barra superior. Si falla, macOS la vuelve a abrir; Salir la cierra hasta que la abras o vuelvas a iniciar sesión. El cambio del interruptor se aplica al próximo inicio de sesión.").foregroundStyle(.secondary).padding(.top, 12)
+                }
             }.padding(28)
         }.frame(maxWidth: .infinity)
     }
-    func capability(_ title: String, _ value: String) -> some View { HStack(alignment: .top) { Text(title).font(.caption.bold()).frame(width: 95, alignment: .leading); Text(value).font(.caption).foregroundStyle(.secondary) } }
 }

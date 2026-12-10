@@ -219,6 +219,18 @@ final class TestTransport: VerifiedTransport {
         XCTAssertThrowsError(try restarted.review(id))
         XCTAssertEqual(transport.sends, 1)
     }
+    func testAssistanceRequestDoesNotApproveAndChangedApproachInvalidatesReview() throws {
+        let (core, storage, _, id) = try setup()
+        let reviewed = try core.review(id)
+        try core.requestAssistance(id, kind: "Solicitar skill", instruction: "Seleccionar PDF autorizado por rubro")
+        XCTAssertTrue(core.workspace.operations.isEmpty)
+        XCTAssertEqual(core.workspace.assistanceRequests?.count, 1)
+        try core.requestAssistance(id, kind: "Cambiar enfoque", instruction: "Resolver la objeción antes de la demo", editedText: "Texto revisado")
+        XCTAssertThrowsError(try core.approveAssisted(reviewed, check: SessionCheck(account: reviewed.account, phone: reviewed.phone, reviewedVersion: reviewed.conversationVersion)))
+        XCTAssertEqual(try core.draft(id).text, "Texto revisado")
+        XCTAssertEqual(try WorkflowEngine(storage: storage).workspace.assistanceRequests?.count, 2)
+        XCTAssertTrue(core.workspace.operations.isEmpty)
+    }
     func testDemoRulesAskBusinessFirstWithoutMakingUpMaterial() throws {
         let (core, _, _, id) = try setup(); let d = try core.draft(id)
         XCTAssertTrue(d.text.contains("qué negocio tenés")); XCTAssertTrue(d.sources.isEmpty); XCTAssertTrue(d.attachments.isEmpty)

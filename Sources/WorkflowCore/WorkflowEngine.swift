@@ -60,6 +60,20 @@ public protocol VerifiedTransport {
             w.drafts[i].revision += 1; w.drafts[i].state = .draft
         }
     }
+    public func requestAssistance(_ draftID: UUID, kind: String, instruction: String, editedText: String? = nil) throws {
+        guard ["Cambiar enfoque", "Solicitar skill"].contains(kind), !instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw WorkflowError.blocked("Describí el enfoque o la skill que necesitás.") }
+        guard !locked(draftID) else { throw WorkflowError.blocked("Conciliá primero la operación pendiente.") }
+        try commit(draftID.uuidString, "Solicitud de asistencia guardada localmente; no aprueba ni envía") { w in
+            guard let i = w.drafts.firstIndex(where: { $0.id == draftID }), w.drafts[i].state == .draft else { throw WorkflowError.blocked("No hay un borrador editable.") }
+            let request = AssistanceRequest(prospectID: w.drafts[i].prospectID, draftID: draftID, kind: kind, instruction: instruction)
+            w.assistanceRequests = (w.assistanceRequests ?? []) + [request]
+            if kind == "Cambiar enfoque" {
+                if let editedText { w.drafts[i].text = editedText }
+                w.drafts[i].objective = instruction
+                w.drafts[i].revision += 1
+            }
+        }
+    }
     public func regenerate(_ id: String, guidance: String = "") throws {
         let p = try prospect(id)
         guard !workspace.operations.contains(where: { $0.review.prospectID == id && [.approved, .sending, .awaitingManual, .uncertain].contains($0.state) }) else { throw WorkflowError.blocked("Hay un envío pendiente de conciliación para este prospecto.") }

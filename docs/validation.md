@@ -4,7 +4,7 @@ Entorno: MacBook Apple Silicon (arm64), macOS 26.5.2, Xcode / Swift 6.3.3. Hora 
 
 ## Compilación e instalación
 
-- `swift test`: **21 pruebas, 0 fallos** en el estado final del código.
+- `swift test`: **22 pruebas, 0 fallos** en el estado final del código.
 - `swift build -c release`: **correcto**.
 - `scripts/build-app.sh`: bundle `.app` generado, firma ad hoc aplicada y verificada.
 - `plutil -lint dist/Workflow Ventas.app/Contents/Info.plist`: **OK**.
@@ -63,3 +63,16 @@ No se pidieron permisos de notificación durante la prueba ni se verificó su pr
 - Firma Developer ID y notarización para distribución a otras Macs pendientes; firma local válida para esta instalación.
 
 Estos límites se muestran también en Integraciones y en el README. La versión entregada es una app funcional de revisión y gestión local con envío asistido; no una integración automática terminada.
+
+
+## Actualización 0.2: interfaz, icono e inicio automático
+
+- Compilación Release correcta y firma local verificada tras los cambios.
+- Isotipo oficial de XSoft incluido en el bundle, icono `.icns` generado y visible en la cabecera; barra superior utiliza el mismo isotipo.
+- Texto principal de 17 puntos, textos secundarios de 14, acciones principales a la vista; historial completo, ficha y opciones plegadas por defecto.
+- Se abrió y cerró el acordeón del historial en la app instalada.
+- Cambiar enfoque guardó una nueva redacción en la ficha de demostración, manteniéndola Por revisar.
+- Configuración mostró Abrir al iniciar sesión activado. El LaunchAgent instalado pasó `plutil -lint`; `launchctl print` confirmó `running` y PID coincidente con el proceso de Workflow Ventas.
+- No se reinició la Mac ni se cerró la sesión del usuario para probar el próximo login; el registro y proceso actuales están verificados.
+- Se añadió una prueba de solicitudes de skill/enfoque: no aprueban, no envían y una nueva redacción invalida la revisión previa. Total final: 22 pruebas, 0 fallos.
+- La aprobación remota se inspeccionó en los repositorios existentes de Backend y XPortal Mobile. No se publicó ninguna consulta ni se probaron permisos CTO con vendedor.

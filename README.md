@@ -1,6 +1,6 @@
 # Workflow Ventas para macOS
 
-Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.1: canales asistidos, sin sincronización ni envío automático.** Arranca con una ficha ficticia identificada como DEMO. No usa la sesión de ChatGPT/Codex como backend.
+Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.2: canales asistidos, sin sincronización ni envío automático.** Arranca con una ficha ficticia identificada como DEMO. No usa la sesión de ChatGPT/Codex como backend.
 
 ## Instalar en esta Mac
 
@@ -10,7 +10,7 @@ Requiere macOS 14 o posterior y las herramientas de desarrollo de Xcode (Swift 5
 ./scripts/install.sh
 ```
 
-Construye, firma localmente, copia a `~/Applications/Workflow Ventas.app` y abre la app. Una instalación anterior se mueve a una copia con fecha. Para abrir después, usá Finder → tu carpeta de usuario → Aplicaciones → Workflow Ventas. El menú de la barra superior permite reabrir la ventana o salir; cerrar la ventana mantiene la app abierta.
+Construye, firma localmente, copia a `~/Applications/Workflow Ventas.app` y abre la app. Una instalación anterior se mueve a una copia con fecha. Para abrir después, usá Finder → tu carpeta de usuario → Aplicaciones → Workflow Ventas. El menú de la barra superior muestra el isotipo oficial de XSoft y permite reabrir la ventana o salir. El instalador activa el inicio automático al iniciar sesión en macOS; cerrar la ventana mantiene la app abierta. Si falla, macOS la vuelve a abrir. Salir respeta el cierre hasta volver a abrirla o iniciar sesión. Se puede desactivar el próximo inicio automático en Configuración.
 
 Para generar solamente el bundle:
 
@@ -29,13 +29,21 @@ El bundle contiene el ejecutable y no requiere Codex abierto. La firma es ad hoc
 4. Escribí una nota del ensayo, confirmá el resultado ficticio y registrá el envío simulado. Simulá después el registro externo. Todo queda identificado como simulación en Historial.
 5. Cerrá con Salir y reabrí: se conservan fichas, borradores, revisiones y resultados.
 
-Para un contacto real, usá **Importar prospecto** con ID estable del origen, teléfono internacional ya verificado (solo dígitos, sin adivinar prefijos), canal, necesidad e historial relevante. Las importaciones son manuales y no crean ni actualizan prospectos en XPortal. En **Editar contexto** podés guardar producto, necesidad, objeciones, compromisos y una fecha acordada antes de la cual no se debe contactar; esto exige regenerar y revisar la propuesta. Una ficha ya importada se vuelve a abrir por su ID; no se fusionan contactos por nombre.
+Para un contacto real, usá **Nuevo prospecto** con ID estable del origen, teléfono internacional ya verificado (solo dígitos, sin adivinar prefijos), canal, necesidad e historial relevante. Las importaciones son manuales y no crean ni actualizan prospectos en XPortal. En **Editar contexto** podés guardar producto, necesidad, objeciones, compromisos y una fecha acordada antes de la cual no se debe contactar; esto exige regenerar y revisar la propuesta. Una ficha ya importada se vuelve a abrir por su ID; no se fusionan contactos por nombre.
 
 En WhatsApp, **Abrir original** usa exclusivamente el perfil de Chrome cuyo nombre visible es `Ventas`. Se lee solo el mapa de nombres de perfiles de Chrome, nunca cookies, contraseñas ni la sesión del navegador. Si falta el perfil o es ambiguo, se bloquea. La cuenta de WhatsApp debe verificarse visualmente: el nombre del perfil no demuestra qué número está conectado.
 
 En la revisión real, abrí el canal original, comprobá el último historial y repetí la cuenta y el teléfono. **Confirmar y preparar envío manual** guarda una sola revisión aprobada. Después copiá el texto, pegalo y agregá los archivos en el canal. El envío lo hacés vos. **Confirmar que lo envié manualmente** exige una referencia y tu confirmación de que el envío coincide exactamente. No se marca entrega o lectura. Si cambiaste el mensaje fuera de la app, no confirmes que se envió esta revisión exacta.
 
 Si no podés determinar el resultado, marcá **No puedo confirmar el resultado**. No hay reintento automático. Conciliá en el canal: confirmá el envío existente o, solo si comprobaste su ausencia, registrá evidencia con **Conciliar: verifiqué que NO hubo envío**. Esto descarta la aprobación y exige una propuesta nueva.
+
+## Pantalla simple y lectura cómoda
+
+La pantalla principal muestra solo la necesidad, el último mensaje, el próximo paso y la respuesta sugerida. La letra principal es de 17 puntos. La conversación completa, ficha, material, objetivo y opciones se abren en acordeones cerrados por defecto. Historial y Configuración también ocultan los detalles secundarios.
+
+**Cambiar enfoque** permite indicar la orientación y editar el texto; conserva una solicitud local y exige revisar y aprobar la nueva versión. **Pedir una skill** registra lo que necesitás en esta Mac, sin instalar ni ejecutar habilidades. Las solicitudes se consultan en Historial.
+
+Se revisó la bandeja existente de XPortal Mobile para iPhone y Android. Ya admite Aprobar/Pedir cambios con revisión vigente; está restringida al área CTO y falta el puente autorizado para Ventas. El acordeón de aprobación remota informa esta limitación: no afirma que se publicó una solicitud en el teléfono. Ver [revisión de aprobación remota e inputs](docs/remote-approval-review.md).
 
 ## Qué funciona y qué falta
 
@@ -52,6 +60,7 @@ Si no podés determinar el resultado, marcá **No puedo confirmar el resultado**
 | Registro de gestiones en XPortal | Manual; la app conserva el pendiente hasta confirmar la referencia verificada |
 | Estado comercial | Separado de mensaje y tarea; no se cambia al enviar |
 | Seguimientos | Guardados localmente en hora de Córdoba; no sincronizados con XPortal |
+| Icono XSoft e inicio con la Mac | Implementados; inicio al iniciar sesión, recupera fallos y respeta Salir |
 | Notificaciones y barra de menú | Implementadas; permiso configurable, sin datos personales en el aviso |
 | Audios | Pegar transcripción y marcar dudas; transcripción automática pendiente |
 | Catálogo comercial | Fuente oficial de heladerías comprobada; agregar recursos verificados manualmente |

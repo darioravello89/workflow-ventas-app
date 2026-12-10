@@ -26,3 +26,9 @@ No se avanza el estado comercial, no se completa una demo y no se cambia fecha d
 ## Límites
 
 La instantánea local no es una base multiusuario ni sincroniza dispositivos. La app no impide que una persona envíe dos veces desde Chrome por fuera de ella. El control de cuenta/destinatario de este modo es una declaración del operador, claramente indicada, no una comprobación remota. Un transporte automático real necesitará identidad de sesión, idempotencia y conciliación ofrecidas por el canal, además de comprobación de contexto fresco justo antes del efecto. Las notificaciones locales no equivalen a una ejecución programada y no actualizan el CRM.
+
+## Inicio con macOS e identidad (0.2)
+
+El instalador configura un LaunchAgent del usuario con RunAtLoad y KeepAlive/SuccessfulExit=false. Arranca la app instalada al iniciar sesión, recupera salidas por fallo y conserva el cierre explícito con Salir. No ejecuta procesos como root ni utiliza el chat de Codex. Cerrar la ventana mantiene la barra superior disponible. El control de Configuración escribe o retira el registro para el próximo inicio de sesión; no fuerza un cierre de sesión actual.
+
+El icono `.icns`, la cabecera y el menú usan el isotipo oficial descargado de XSoft, incluido localmente en la app. No hay descarga de logos al abrirla. El script de empaquetado genera los tamaños de icono con AppKit e iconutil.

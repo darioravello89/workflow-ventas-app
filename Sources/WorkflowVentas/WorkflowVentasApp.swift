@@ -14,10 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = AppModel()
     var body: some Scene {
-        WindowGroup("Workflow Ventas", id: "main") { MainView().environmentObject(model).frame(minWidth: 1120, minHeight: 720) }
-            .defaultSize(width: 1360, height: 860)
-        MenuBarExtra("Workflow Ventas", systemImage: "bubble.left.and.text.bubble.right.fill") { MenuContent().environmentObject(model) }
-        Settings { SettingsView().environmentObject(model).frame(width: 640, height: 560) }
+        WindowGroup("Workflow Ventas", id: "main") { MainView().font(.system(size: 17)).environmentObject(model).frame(minWidth: 1080, minHeight: 660) }
+            .defaultSize(width: 1240, height: 790)
+        MenuBarExtra { MenuContent().environmentObject(model) } label: { Image(nsImage: XSoftBrand.menuMark).accessibilityLabel("Workflow Ventas · XSoft") }
+        Settings { SettingsView().font(.system(size: 17)).environmentObject(model).frame(width: 680, height: 600) }
     }
 }
 struct MenuContent: View {

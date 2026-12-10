@@ -19,10 +19,10 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleDisplayName</key><string>Workflow Ventas</string>
 <key>CFBundleIdentifier</key><string>com.xsoft.workflow-ventas</string>
 <key>CFBundleExecutable</key><string>WorkflowVentas</string>
-<key>CFBundleIconFile</key><string>XSoft</string>
+<key>CFBundleIconFile</key><string>XSoft.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.3.0</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>0.3.1</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>

@@ -87,3 +87,7 @@ Estos límites se muestran también en Integraciones y en el README. La versión
 - Comparación visual con la referencia adjunta: cabecera azul oscuro, fondo claro, dos paneles, estado de lectura y botones de Aprobaciones/Actualizar. Se inspeccionó la ventana instalada y el formulario de Conectar canales; no se introdujo contraseña ni se capturaron conversaciones reales en el repositorio.
 - Estado no conectado visible, demo oculta por defecto. La lectura automática de origen real no fue acreditada.
 - Backend productivo: ruta nueva respondió 404. Móvil real/push, inicio de sesión vendedor y captura del DOM de WhatsApp siguen pendientes. El depurador del perfil Ventas no estuvo adjunto al intentar inspeccionarlo; no se sustituyó por otra sesión.
+
+## Corrección del icono del Dock (0.3.1)
+
+El archivo ICNS instalado se convirtió a PNG y se inspeccionó: contiene el isotipo de XSoft. El acceso anclado del Dock apunta a la app instalada correcta. Se fijó applicationIconImage explícitamente al iniciar desde launchd, se incluyó el nombre completo XSoft.icns en Info.plist y el instalador registra únicamente este bundle en LaunchServices. Release compilado, firma verificada y app reinstalada; no se reinició el Dock ni se borraron sus preferencias.

@@ -19,6 +19,8 @@ if [[ -e "$TARGET" ]]; then
 fi
  ditto "dist/Workflow Ventas.app" "$TARGET"
 codesign --verify --deep --strict "$TARGET"
+# Refresh this bundle only; do not reset LaunchServices or restart the Dock.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET"
 ./scripts/configure-browser-host.sh
 ./scripts/configure-login.sh
 echo "Instalada en $TARGET"

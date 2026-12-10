@@ -4,6 +4,10 @@ import UserNotifications
 
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // launchd may start the executable without LaunchServices supplying the Dock image.
+        if let url=Bundle.main.url(forResource:"XSoft",withExtension:"icns"),let icon=NSImage(contentsOf:url) {
+            NSApplication.shared.applicationIconImage=icon
+        }
         UNUserNotificationCenter.current().delegate = self
         NSApplication.shared.activate(ignoringOtherApps: true)
     }

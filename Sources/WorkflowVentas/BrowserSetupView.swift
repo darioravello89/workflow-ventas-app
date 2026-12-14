@@ -30,7 +30,7 @@ struct BrowserSetupView:View {
             }
             DisclosureGroup("Configurar lectura automática",isExpanded:$detail) {
                 VStack(alignment:.leading,spacing:12) {
-                    Text("La extensión revisa la bandeja de WhatsApp Ventas por lotes, verifica el teléfono y guarda las conversaciones en esta Mac. Se pausa durante una interacción y por 30 segundos después, o si hay un borrador escrito. Abrir chats puede marcarlos como leídos. No envía mensajes.")
+                    Text("La extensión revisa la bandeja de WhatsApp Ventas por lotes, verifica el teléfono y guarda las conversaciones en esta Mac. Se pausa durante una interacción y por 30 segundos después, o si hay un borrador escrito. Abrir chats puede marcarlos como leídos. No envía mensajes por su cuenta. El botón Enviar aprueba únicamente el texto y destinatario visibles.")
                     Button("Mostrar carpeta de la extensión") {
                         if let resources=Bundle.main.resourceURL {NSWorkspace.shared.open(resources.appendingPathComponent("BrowserExtension"))}
                     }

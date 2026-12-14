@@ -184,6 +184,10 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 Text("Configuración").font(.title.bold())
+                Picker("Conversaciones por página", selection: Binding(get: { model.pageSize }, set: { model.setPageSize($0) })) {
+                    ForEach([10,20,50,100], id: \.self) { Text("\($0)").tag($0) }
+                }.frame(maxWidth: 340)
+                Text("Se aplica a Sin responder e Historial.").font(.system(size: 14)).foregroundStyle(.secondary)
                 Toggle("Abrir al iniciar sesión en la Mac", isOn: Binding(get: { login }, set: { enabled in
                     do { try LoginStartup.setEnabled(enabled); login = LoginStartup.configured } catch { model.error = error.localizedDescription }
                 }))
@@ -205,7 +209,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         Text((try? ChromeSalesAdapter.salesProfile()) == nil ? "WhatsApp: perfil Ventas no disponible." : "WhatsApp: perfil Ventas encontrado. Verificá la cuenta en Chrome.")
                         Text(model.connectionStatus)
-                        Text("WhatsApp Web necesita la extensión emparejada. Lee automáticamente la conversación abierta, sin recorrer otros chats.")
+                        Text("WhatsApp Web necesita la extensión emparejada. Recorre la bandeja automáticamente y prioriza el chat seleccionado.")
                         Text("XPortal sincroniza por sesión propia. No se presupone entrega ni lectura del mensaje.")
                     }.foregroundStyle(.secondary).padding(.top, 12)
                 }

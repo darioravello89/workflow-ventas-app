@@ -144,7 +144,7 @@ public protocol VerifiedTransport {
         }
     }
     public func requestAssistance(_ draftID: UUID, kind: String, instruction: String, editedText: String? = nil) throws {
-        guard ["Cambiar enfoque", "Solicitar skill"].contains(kind), !instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw WorkflowError.blocked("Describí el enfoque o la skill que necesitás.") }
+        guard ["Cambiar enfoque", "Solicitar skill", "Indicaciones"].contains(kind), !instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, instruction.count <= 2000 else { throw WorkflowError.blocked("Describí el enfoque o la skill que necesitás.") }
         guard !locked(draftID) else { throw WorkflowError.blocked("Conciliá primero la operación pendiente.") }
         try commit(draftID.uuidString, "Solicitud de asistencia guardada localmente; no aprueba ni envía") { w in
             guard let i = w.drafts.firstIndex(where: { $0.id == draftID }), w.drafts[i].state == .draft else { throw WorkflowError.blocked("No hay un borrador editable.") }
@@ -162,7 +162,8 @@ public protocol VerifiedTransport {
         guard !workspace.operations.contains(where: { $0.review.prospectID == id && [.approved, .sending, .awaitingManual, .uncertain].contains($0.state) }) else { throw WorkflowError.blocked("Hay un envío pendiente de conciliación para este prospecto.") }
         try commit(id, "Nueva propuesta preparada; requiere revisión") { w in
             w.drafts.removeAll { $0.prospectID == id && [.draft, .discarded].contains($0.state) }
-            w.drafts.append(DraftGenerator.generate(for: p, guidance: guidance))
+            let saved = w.assistanceRequests?.last(where: { $0.prospectID == id && $0.kind == "Indicaciones" })?.instruction ?? ""
+            w.drafts.append(DraftGenerator.generate(for: p, guidance: guidance.isEmpty ? saved : guidance))
         }
     }
     public func keepEditedReply(_ draftID:UUID) throws {
@@ -213,6 +214,9 @@ public protocol VerifiedTransport {
                 var p = Prospect(id: "db:\(row.id)", name: row.name.isEmpty ? row.phone : row.name, phone: phone, verified: false, channel: .xportal, business: row.business, need: "Revisar ficha e historial de XPortal antes de contactar", messages: [])
                 p.databaseProspectID = row.id; p.commercialState = row.stage
                 next.prospects.append(p)
+            }
+            if let i = next.prospects.firstIndex(where: { $0.databaseProspectID == row.id && $0.phone == phone }), let tags = row.tags {
+                next.prospects[i].databaseTags = tags
             }
             if let i = next.prospects.firstIndex(where: { $0.databaseProspectID == row.id && $0.phone == phone }),
                let tag = row.workflowTag,

@@ -3,6 +3,7 @@ import WorkflowCore
 
 struct SalesStageBadge: View {
     let stage: SalesStage
+    var compact = false
     private var color: Color {
         switch stage {
         case .noReply: return Color(red: 0.31, green: 0.35, blue: 0.42)
@@ -18,9 +19,9 @@ struct SalesStageBadge: View {
         }
     }
     var body: some View {
-        Text(stage.title).font(.system(size: 16, weight: .bold))
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .foregroundStyle(.white).background(color, in: Capsule())
+        Text(stage.title).font(.system(size: compact ? 13 : 15, weight: .semibold))
+            .padding(.horizontal, compact ? 8 : 12).padding(.vertical, compact ? 4 : 6)
+            .foregroundStyle(color).background(color.opacity(0.12), in: Capsule())
     }
 }
 struct SalesStageEditor: View {

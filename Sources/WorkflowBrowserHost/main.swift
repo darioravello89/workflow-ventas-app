@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 import Darwin
+import WorkflowCore
 
 let root=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("Workflow Ventas")
 let bundle=URL(fileURLWithPath:CommandLine.arguments[0]).deletingLastPathComponent().deletingLastPathComponent()
@@ -27,6 +28,11 @@ while let header=exact(4) {
             reply(["ok":true]);continue
         }
         guard binding["profile"]as?String=="Ventas",binding["instanceId"]as?String==instance else{throw NSError(domain:"binding",code:3)}
+        if message["type"]as?String=="send-result", let result = message["result"]as?[String:Any] {
+            let receipt = try JSONDecoder().decode(BrowserSendReceipt.self, from: JSONSerialization.data(withJSONObject: result))
+            try BrowserSendBroker(root: root).record(receipt, instance: instance)
+            reply(["ok": true]); continue
+        }
         if message["type"]as?String=="reader-status" {
             var control:[String:Any]=["ok":true,"enabled":binding["autoReadPending"]as?Bool ?? true]
             if let data=try? Data(contentsOf:root.appendingPathComponent("browser-reader-focus.json")),
@@ -59,7 +65,11 @@ while let header=exact(4) {
         let target=inbox.appendingPathComponent(hash(Data(source.utf8))+".json")
         try JSONSerialization.data(withJSONObject:input,options:[.sortedKeys]).write(to:target,options:.atomic)
         try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:target.path)
-        reply(["ok":true])
+        let broker = BrowserSendBroker(root: root)
+        try broker.observe(instance: instance, phone: phone, sourceRevision: revision, sendAdapter: message["sendAdapter"]as?Int == 1)
+        if message["sendAdapter"]as?Int == 1, let command = try broker.claim(instance: instance, phone: phone, sourceRevision: revision) {
+            reply(["ok": true, "send": try JSONSerialization.jsonObject(with: JSONEncoder().encode(command))])
+        } else { reply(["ok":true]) }
     }catch{reply(["ok":false,"message":"Verificá el código de emparejamiento, el perfil y la identidad del chat."])}
 }
 extension ISO8601DateFormatter {static var fractional:ISO8601DateFormatter{let f=ISO8601DateFormatter();f.formatOptions=[.withInternetDateTime,.withFractionalSeconds];return f}}

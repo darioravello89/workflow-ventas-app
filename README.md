@@ -1,107 +1,71 @@
-# Workflow Ventas para macOS
+# Workflow Ventas para macOS · 0.5.0
 
-La version 0.4.5 incorpora [lectura automatica de conversaciones pendientes](docs/pending-reader.md), clasificacion y altas con datos minimos explicitos. Los envios requieren aprobacion.
-
-Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.4.5: recorrido automático de WhatsApp Ventas, conexión de prospectos con vendedor, altas con datos explícitos y estados comerciales. La contraseña de BD debe configurarse en la app; la aprobación móvil sigue pendiente del backend. El envío continúa asistido.** Las fichas de demostración se muestran solo al habilitarlas en Configuración. No usa la sesión de ChatGPT/Codex como backend.
+App nativa de XSoft para leer conversaciones de Ventas, editar propuestas y enviar el texto visible desde la Mac. La bandeja sigue el diseño elegido: cabecera compacta, lista lateral y una sola columna de respuesta, con detalles plegables.
 
 ## Instalar en esta Mac
 
-Requiere macOS 14 o posterior y las herramientas de desarrollo de Xcode (Swift 5.9+). Compilada y probada en Apple Silicon con macOS 26.5.2 / Swift 6.3.3.
+Requiere macOS 14+, herramientas de Xcode y Swift 5.9+.
 
 ```sh
 ./scripts/install.sh
 ```
 
-Construye, firma localmente, copia a `~/Applications/Workflow Ventas.app` y abre la app. Una instalación anterior se mueve a una copia con fecha. Para abrir después, usá Finder → tu carpeta de usuario → Aplicaciones → Workflow Ventas. El menú de la barra superior muestra el isotipo oficial de XSoft y permite reabrir la ventana o salir. El instalador activa el inicio automático al iniciar sesión en macOS; cerrar la ventana mantiene la app abierta. Si falla, macOS la vuelve a abrir. Salir respeta el cierre hasta volver a abrirla o iniciar sesión. Se puede desactivar el próximo inicio automático en Configuración.
+El instalador compila, firma localmente e instala en `~/Applications/Workflow Ventas.app`. Conserva una copia fechada de la app anterior. Los datos se mantienen fuera del bundle y de Git. El inicio automático se aplica al iniciar sesión en macOS; cerrar la ventana mantiene la app activa, y Salir respeta el cierre.
 
-Para generar solamente el bundle:
+## Bandeja y filtros
 
-```sh
-./scripts/build-app.sh
-open 'dist/Workflow Ventas.app'
-```
+- **Sin responder / Historial** es un único control rectangular. Sin responder muestra conversaciones cuyo último mensaje observado es entrante. Historial permite consultar todas las conversaciones observadas. Las fichas de BD sin mensajes no se presentan como conversaciones.
+- El estado de respuesta se calcula desde los mensajes y permanece independiente de Consulta, Interesado y las demás etiquetas comerciales. Leer, refrescar, editar o aprobar no marca un chat como respondido; hace falta un mensaje saliente observado o un envío confirmado.
+- El icono de filtros permite combinar una o varias etiquetas (cualquiera o todas), estados comerciales, estado de respuesta y fechas del último mensaje. Las fechas incluyen todo el día de Córdoba.
+- La búsqueda y todos los filtros se aplican antes de ordenar y paginar. El orden usa la fecha del último mensaje y un ID estable como desempate.
+- La bandeja tiene anterior/siguiente y el rango de resultados. La cantidad por página se configura únicamente en **Configuración → Conversaciones por página** (10, 20, 50 o 100) y se conserva al reiniciar.
+- **Registro de envíos** es una vista separada del historial de conversaciones y conserva las operaciones y su conciliación.
 
-El bundle contiene el ejecutable y no requiere Codex abierto. La firma es ad hoc para esta Mac; distribuir a otras Macs requiere Developer ID, hardened runtime y notarización con una cuenta Apple autorizada. No se desactivan protecciones de macOS. `dist/` y `.build/` no se versionan.
+Los contadores describen las conversaciones ya detectadas en esta Mac, no todo WhatsApp ni toda la BD. El importador de BD sigue limitado a las últimas 100 fichas propias por sincronización.
 
-## Conectar los canales y aprobar desde el celular
+## Responder
 
-Para conectar directamente los prospectos: **Conectar canales → Base de datos · vendedor → Conectar con la BD**. Los permisos, alcance de lectura y estados están en [conexión directa 0.4](docs/database-v4.md). La contraseña se completa únicamente en la app; si el Llavero está bloqueado, se usa solo durante esa sesión. La clasificación queda en esta Mac y se registra como tag e historial de XPortal al vincular una ficha, confirmar la conexión y habilitar los permisos de etiquetas. Los estados nuevos no reemplazan los IDs de etapa actuales.
+1. Elegir una conversación. El área principal muestra el último mensaje observado, el borrador editable y Enviar.
+2. Revisar y editar el texto. Si llegó contexto nuevo, conservar el texto con contexto actualizado o preparar otra sugerencia antes de enviar.
+3. Pulsar **Enviar** autoriza únicamente ese texto, cuenta, teléfono y revisión. La app pide una lectura reciente al perfil Ventas, verifica el destinatario, guarda la intención y entrega una orden de un solo uso a la extensión.
+4. La extensión conserva cualquier borrador existente de WhatsApp y bloquea el intento si cambió el chat o la revisión. Solo confirma Enviado después de observar un mensaje saliente nuevo con el texto exacto y una confirmación visible de WhatsApp. Esto no afirma entrega ni lectura del destinatario.
+5. Un resultado incierto queda pendiente de conciliación y no se reintenta automáticamente. No se envían demostraciones ni adjuntos con este adaptador. Texto de hasta 4000 caracteres.
 
-La interfaz sigue el prototipo solicitado: cabecera azul, estado de la última lectura, bandeja lateral y panel de detalle claro. Usá **Conectar canales** para iniciar una sesión propia de XPortal y configurar el vínculo de Chrome. La app actualiza las fuentes y decisiones cada 30 segundos. No hace falta copiar conversaciones cuando el adaptador está activo.
+Al actualizar, recargar la extensión local de Workflow Ventas en Chrome **Ventas** y actualizar la pestaña de WhatsApp. Una extensión anterior puede seguir leyendo, pero no puede reclamar órdenes de envío nuevas. No se envían mensajes en las pruebas de desarrollo: se usan transportes y DOM ficticios.
 
-**Todavía no está activado de punta a punta en producción:** el puente se entregó en el [PR de backend 750](https://github.com/darioravello89/xgestionbackend/pull/750), en borrador y sin desplegar. WhatsApp Web requiere instalar y emparejar la extensión; el lector recorre la bandeja activa por lotes. Ver [alcance actual](docs/pending-reader.md) y [estado, límites y activación](docs/connection-v3.md).
+El envío manual alternativo y la conciliación de operaciones anteriores se mantienen en Registro de envíos. Ningún seguimiento o cambio de etiqueta inicia un envío por sí mismo.
 
-**Pedir aprobación en el celular** publica la revisión exacta y recupera Aprobar/Pedir cambios desde la bandeja existente de XPortal Mobile. No concede permisos CTO a vendedor. Aprobar prepara un envío asistido; no envía por sí solo. Los adjuntos se bloquean para revisión móvil mientras falte el visor seguro.
+## Datos y seguimiento
 
-## Primer recorrido
+La conversación completa, la ficha y el seguimiento permanecen plegados. Las indicaciones se guardan por contacto en esta Mac, sobreviven a la regeneración y se muestran como guía para editar; todavía no se interpretan mediante IA ni se sincronizan a XPortal.
 
-1. En Configuración, activá **Mostrar ficha de demostración** y elegí **Lucía · ejemplo**. Leé la conversación y la necesidad en el panel central.
-2. Editá el borrador del panel derecho; revisá su fuente y los adjuntos si agregaste alguno.
-3. Elegí **Revisar simulación**, comprobá el contenido completo y aprobá esa revisión.
-4. Escribí una nota del ensayo, confirmá el resultado ficticio y registrá el envío simulado. Simulá después el registro externo. Todo queda identificado como simulación en Historial.
-5. Cerrá con Salir y reabrí: se conservan fichas, borradores, revisiones y resultados.
+La conexión de BD usa vendedor y el túnel cifrado existente, con contraseña ingresada en la app y almacenamiento en el Llavero cuando está disponible. La app enlaza por teléfono inequívoco, releva mínimos explícitos, clasifica casos con evidencia y guarda la etiqueta comercial y su historial mediante un evento idempotente con lectura posterior. También lee las demás etiquetas autorizadas para filtrarlas. No reemplaza los IDs numéricos de etapa ni elimina etiquetas ajenas.
 
-Para un contacto real, usá **Nuevo prospecto** con ID estable del origen, teléfono internacional ya verificado (solo dígitos, sin adivinar prefijos), canal, necesidad e historial relevante. La lectura y clasificación son automáticas. El alta en la BD requiere nombre y rubro explícitos, teléfono verificado y ausencia de conflictos. La carga manual es opcional. En **Editar contexto** podés guardar producto, necesidad, objeciones, compromisos y una fecha acordada antes de la cual no se debe contactar; esto exige regenerar y revisar la propuesta. Una ficha ya importada se vuelve a abrir por su ID; no se fusionan contactos por nombre.
+Ver [conexión de BD](docs/database-v4.md), [lector automático](docs/pending-reader.md) y [bandeja y envío](docs/inbox-v5.md).
 
-En WhatsApp, **Abrir original** usa exclusivamente el perfil de Chrome cuyo nombre visible es `Ventas`. Se lee solo el mapa de nombres de perfiles de Chrome, nunca cookies, contraseñas ni la sesión del navegador. Si falta el perfil o es ambiguo, se bloquea. La cuenta de WhatsApp debe verificarse visualmente: el nombre del perfil no demuestra qué número está conectado.
+## Alcance pendiente
 
-En la revisión real, abrí el canal original, comprobá el último historial y repetí la cuenta y el teléfono. **Confirmar y preparar envío manual** guarda una sola revisión aprobada. Después copiá el texto, pegalo y agregá los archivos en el canal. El envío lo hacés vos. **Confirmar que lo envié manualmente** exige una referencia y tu confirmación de que el envío coincide exactamente. No se marca entrega o lectura. Si cambiaste el mensaje fuera de la app, no confirmes que se envió esta revisión exacta.
+- Los borradores usan reglas locales. La IA generativa, el resumen interpretativo y la transcripción automática de audios todavía no están integrados. El último mensaje no se presenta como un resumen de IA.
+- Campañas y sincronización de indicaciones con la BD todavía no están implementadas.
+- La aprobación y experiencia móvil en XSoft/XPortal dependen del [PR backend 750](https://github.com/darioravello89/xgestionbackend/pull/750), aún pendiente de integración/despliegue y validación. Esta versión no habilita envíos automáticos por decisiones móviles.
+- No se configuró un proveedor externo de IA ni se transmiten conversaciones a ese proveedor.
 
-Si no podés determinar el resultado, marcá **No puedo confirmar el resultado**. No hay reintento automático. Conciliá en el canal: confirmá el envío existente o, solo si comprobaste su ausencia, registrá evidencia con **Conciliar: verifiqué que NO hubo envío**. Esto descarta la aprobación y exige una propuesta nueva.
+## Datos y recuperación
 
-## Pantalla simple y lectura cómoda
+Datos privados en `~/Library/Application Support/Workflow Ventas/`, con directorio 0700, archivos 0600, escritura atómica y bloqueo de una sola instancia. No hay contraseñas ni conversaciones reales en este repositorio. La cuenta de macOS y FileVault protegen los datos locales; no se añade cifrado propio del historial. Respaldar con la app cerrada.
 
-La pantalla principal muestra solo la necesidad, el último mensaje, el próximo paso y la respuesta sugerida. La letra principal es de 17 puntos. La conversación completa, ficha, material, objetivo y opciones se abren en acordeones cerrados por defecto. Historial y Configuración también ocultan los detalles secundarios.
-
-**Cambiar enfoque** permite indicar la orientación y editar el texto; conserva una solicitud local y exige revisar y aprobar la nueva versión. **Pedir una skill** registra lo que necesitás en esta Mac, sin instalar ni ejecutar habilidades. Las solicitudes se consultan en Historial.
-
-Se revisó la bandeja existente de XPortal Mobile para iPhone y Android. Ya admite Aprobar/Pedir cambios con revisión vigente; está restringida al área CTO y falta el puente autorizado para Ventas. El acordeón de aprobación remota informa esta limitación: no afirma que se publicó una solicitud en el teléfono. Ver [revisión de aprobación remota e inputs](docs/remote-approval-review.md).
-
-## Qué funciona y qué falta
-
-| Función | Estado real |
-| --- | --- |
-| Ventana de tres paneles, búsqueda y vistas | Implementada |
-| Fichas e historial de conversaciones | WhatsApp Web verificado en esta Mac; fichas propias de BD disponibles al configurar vendedor |
-| Generación de propuestas | Reglas locales y edición; no IA generativa |
-| Indicaciones al regenerar | Guía visible para edición humana; no promesa de interpretación por IA |
-| Revisión de texto, enlaces y adjuntos | Implementada; archivos privados con SHA-256 |
-| WhatsApp Web | Extensión vinculada y primera conversación real verificada. Solo chat individual abierto; envío manual |
-| XPortal interno y bot web de Ventas | Adaptador de lectura preparado en PR 750; aún no desplegado. Envío asistido |
-| Sincronización / decisiones móviles | Cliente implementado; PR backend 750 pendiente de validación completa y despliegue |
-| Registro de gestiones en XPortal | Clasificaciones: historial y notas por BD tras vincular la ficha. Registro del envío: conciliación manual |
-| Estado comercial | Diez clasificaciones con badges y filtros; motivos manuales. Etapa numérica de XPortal preservada |
-| Seguimientos | Programación local en hora de Córdoba. Bloqueado/Obsoleto cancelan el local y limpian la fecha en BD al confirmar la clasificación |
-| Icono XSoft e inicio con la Mac | Implementados; inicio al iniciar sesión, recupera fallos y respeta Salir |
-| Notificaciones y barra de menú | Implementadas; permiso configurable, sin datos personales en el aviso |
-| Audios | Pegar transcripción y marcar dudas; transcripción automática pendiente |
-| Catálogo comercial | Fuente oficial de heladerías comprobada; agregar recursos verificados manualmente |
-| IA externa | No configurada ni requerida; no se transmiten conversaciones a un proveedor |
-
-Los seguimientos futuros pueden producir notificaciones locales si lo habilitás en Integraciones. No producen envíos. Los vencidos aparecen en la bandeja de Seguimientos. No contactar bloquea propuestas enviables y cancela la tarea comercial local. La misma conversación reprocesada no mueve fechas.
-
-## Datos, seguridad y recuperación
-
-Datos privados en `~/Library/Application Support/Workflow Ventas/`: `workspace.json`, archivos adjuntos y bloqueo de instancia. Permisos de carpeta 0700 y archivos 0600, escritura atómica y lectura posterior. Se rechaza una segunda instancia que use la misma carpeta. Si el archivo está corrupto, la app informa el error y no lo sustituye por una demo. Respaldá esta carpeta con la app cerrada. No hay cifrado adicional del historial: depende de la cuenta de macOS y FileVault.
-
-El registro de auditoría conserva identidad interna, revisión y resultado; la revisión aprobada conserva texto, cuenta, destinatario y hashes. No se emiten conversaciones ni credenciales por consola. El repositorio público contiene únicamente código, documentación y datos ficticios. La conexión de XPortal usa una sesión propia y guarda sus tokens en el Llavero; la contraseña no se persiste. Chrome conserva su autenticación, sin extracción de cookies. No hay proveedor de IA externo habilitado.
-
-La cola conserva intención antes de un posible efecto. Un reinicio durante `sending` o `approved` recupera `uncertain`; jamás reenvía. La aprobación manual pendiente sigue pendiente tras reiniciar. No hay cambio automático de canal. Si falla el registro después de un envío confirmado, se retoma solo el registro.
+La extensión solo usa `nativeMessaging`, `storage` y acceso a `web.whatsapp.com`. No lee cookies, contraseñas ni APIs internas de WhatsApp. La orden de envío requiere emparejamiento, revisión vigente e intención persistida. Una orden reclamada nunca se vuelve a entregar. Un reinicio durante un envío lo recupera como incierto.
 
 ## Desarrollo y pruebas
 
 ```sh
 swift test
-swift build -c release
+python3 scripts/test-direct-database.py
+node --test scripts/test-browser-adapter.cjs scripts/test-pending-reader.cjs scripts/test-chat-search.cjs scripts/test-approved-sender.cjs
+./scripts/build-app.sh
 ```
 
-- `Sources/WorkflowCore`: modelos, reglas comerciales, generación local, revisiones, cola, auditoría y persistencia.
-- `Sources/WorkflowVentas`: SwiftUI/AppKit, barra de menú, notificaciones y adaptadores asistidos.
-- `Tests/WorkflowCoreTests`: escenarios de aprobación, identidad, concurrencia, reinicios, fallos, adjuntos y persistencia; transportes ficticios, sin enviar a contactos reales.
-- [Arquitectura y referencia](docs/architecture.md)
-- [Integraciones verificadas y límites](docs/integrations.md)
-- [Contrato inicial y ampliaciones futuras](docs/backend-contract.md)
-- [Validación](docs/validation.md)
+La prueba de BD usa una instancia MariaDB descartable con datos ficticios; no toma credenciales de producción. Las pruebas de envío simulan DOM, cola, identidad, cambios de conversación, resultados inciertos y ausencia de reintentos.
 
 ## Referencia y licencia
 

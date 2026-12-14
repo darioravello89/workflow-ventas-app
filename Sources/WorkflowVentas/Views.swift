@@ -2,90 +2,112 @@ import SwiftUI
 import AppKit
 import WorkflowCore
 
-private let accent = Color(red: 0.04, green: 0.44, blue: 0.72)
+let accent = Color(red: 0.04, green: 0.44, blue: 0.72)
 struct MainView: View {
     @EnvironmentObject var model: AppModel
-    @State private var adding=false
-    private let navy=Color(red:0.02,green:0.12,blue:0.25)
+    @State private var adding = false
+    @State private var filtering = false
     var body: some View {
-        VStack(spacing:0) {
-            HStack(spacing:14) {
-                Image(nsImage:XSoftBrand.mark).resizable().scaledToFit().frame(width:38,height:38).padding(6).background(.white,in:RoundedRectangle(cornerRadius:10))
-                VStack(alignment:.leading,spacing:4) {Text("Workflow Ventas").font(.title2.bold());Text("XSoft · conversaciones y aprobaciones").font(.system(size:14))}
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Image(nsImage: XSoftBrand.mark).resizable().scaledToFit().frame(width: 30, height: 34)
+                Text("XSoft").font(.system(size: 20, weight: .semibold))
+                Divider().frame(height: 25).padding(.horizontal, 6)
+                Text("Workflow Ventas").font(.system(size: 23, weight: .bold))
                 Spacer()
-                Button("Conectar canales") {model.showConnection=true}.buttonStyle(.bordered).tint(.white)
-            }.foregroundStyle(.white).padding(22).background(navy)
-            HStack(spacing:14) {
-                VStack(alignment:.leading,spacing:5) {
-                    Text(model.lastVerified.map {"Última lectura verificada · \(Cordoba.display($0))"} ?? "Sin lectura verificada").font(.system(size:15,weight:.medium))
-                    Text(model.readerStatus + (!model.databaseConfigured ? " · BD sin conectar" : model.databaseStatus.hasPrefix("BD pendiente") ? " · BD por revisar" : "")).font(.system(size:15)).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer()
-                Button("Aprobaciones") {model.section="Envíos e historial"}
-                Button {Task {await model.sync()}} label: {Label("Actualizar",systemImage:"arrow.clockwise")}.buttonStyle(.borderedProminent)
-            }.padding(.horizontal,22).padding(.vertical,14).background(Color(red:0.96,green:0.98,blue:1))
+                Button { model.showConnection = true } label: {
+                    Label(model.databaseConfigured ? "Conectado" : "Revisar conexión", systemImage: model.databaseConfigured ? "checkmark.circle.fill" : "exclamationmark.circle")
+                        .font(.system(size: 15)).foregroundStyle(model.databaseConfigured ? Color.green : Color.orange)
+                }.buttonStyle(.plain).help(model.readerStatus + " · " + model.databaseStatus)
+                Divider().frame(height: 24)
+                Button { model.section = "Integraciones" } label: { Image(systemName: "gearshape").font(.system(size: 20)) }.buttonStyle(.plain).help("Configuración")
+            }.padding(.horizontal, 24).frame(height: 68)
             Divider()
-            HStack(alignment:.top,spacing:16) {
-                VStack(alignment:.leading,spacing:16) {
-                    HStack {Text("Prospectos").font(.headline);Spacer();Text("\(model.prospects.count)").font(.system(size:14)).foregroundStyle(.secondary)}
-                    HStack {Button("Pendientes") {model.section="Por revisar"};Button("Historial") {model.section="Envíos e historial"}}
-                    TextField("Buscar prospecto",text:$model.search).textFieldStyle(.roundedBorder)
-                    ScrollView {LazyVStack(spacing:10) {ForEach(model.prospects) {p in ProspectRow(prospect:p).onTapGesture {model.selectedID=p.id;if model.section=="Integraciones" || model.section=="Envíos e historial" {model.section="Por revisar"}}}}}
-                    if model.prospects.isEmpty {Text("No hay conversaciones para mostrar.").font(.system(size:15)).foregroundStyle(.secondary)}
-                    Spacer(minLength:0)
-                    Divider()
-                    HStack {
-                        Menu("Ver") {
-                            Button("Por revisar") {model.section="Por revisar"}
-                            Button("Todos los contactos") {model.section="Todos"}
-                            Menu("Estados de Ventas") {
-                                ForEach(SalesStage.allCases) { stage in
-                                    Button(model.stageFilterLabel(stage)) { model.section = "Estado:" + stage.rawValue }
-                                }
-                            }
-                            Button("Sin responder") {model.section="Sin responder"}
-                            Button("Seguimientos") {model.section="Seguimientos"}
-                            Button("Configuración") {model.section="Integraciones"}
-                            Button("Carga manual opcional") {adding=true}
-                        }
-                        Spacer();Button {model.section="Integraciones"} label:{Image(systemName:"gearshape")}
-                    }
-                }.padding(16).frame(width:270).frame(maxHeight:.infinity).background(.white,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(Color.gray.opacity(0.18)))
+            HStack(spacing: 0) {
+                sidebar.disabled(model.sendingBusy)
+                Divider()
                 Group {
-                    if model.section=="Integraciones" {SettingsView()}
-                    else if model.section=="Envíos e historial" {HistoryView()}
-                    else if let p=model.selected {
-                        HStack(spacing:0) {ConversationView(prospect:p).id(p.id);Divider();DraftView(prospect:p).id(p.id).frame(width:410)}
-                    } else {
-                        VStack(spacing:16) {
-                            Text("Conectá tus canales de Ventas").font(.title2.bold())
-                            Text("Las conversaciones aparecerán acá automáticamente.\nDespués podrás revisar la propuesta en esta Mac o en XPortal Mobile.").multilineTextAlignment(.center).foregroundStyle(.secondary)
-                            Button("Configurar conexión") {model.showConnection=true}.buttonStyle(.borderedProminent)
-                        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                    if model.section == "Integraciones" { SettingsView() }
+                    else if model.section == "Envíos e historial" { HistoryView() }
+                    else if let p = model.selected { FocusedConversationView(prospect: p).id(p.id) }
+                    else { ContentUnavailableView(model.prospects.isEmpty ? "No hay conversaciones en esta vista" : "Elegí una conversación", systemImage: "bubble.left.and.bubble.right", description: Text(model.hasInboxFilters ? "Probá cambiar los filtros o consultar el historial." : "Las conversaciones detectadas aparecerán automáticamente.")) }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }.background(.white).tint(accent).preferredColorScheme(.light)
+        .onChange(of: model.selectedID) { _, _ in model.requestSelectedRefresh() }
+        .onChange(of: model.inboxQuery) { _, _ in model.reconcileInbox(resetPage: true) }
+        .onChange(of: model.data.prospects) { _, _ in model.reconcileInbox() }
+        .onAppear { model.reconcileInbox() }
+        .sheet(isPresented: $adding) { ImportView().environmentObject(model) }
+        .sheet(isPresented: $model.showConnection) { ConnectionView().environmentObject(model) }
+        .alert("No se pudo completar la acción", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) { Button("Entendido") { model.error = nil } } message: { Text(model.error ?? "") }
+    }
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                InboxTabs(history: model.inboxHistory) { model.selectInbox(history: $0) }
+                Button { filtering.toggle() } label: {
+                    Image(systemName: model.hasInboxFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle").font(.system(size: 23)).frame(width: 34, height: 36)
+                }.buttonStyle(.plain).help("Filtrar por etiquetas, fechas y estado").accessibilityLabel("Filtros de conversaciones")
+                    .popover(isPresented: $filtering, arrowEdge: .trailing) { ConversationFilters().environmentObject(model) }
+            }
+            TextField("Buscar contacto…", text: $model.search).textFieldStyle(.roundedBorder).font(.system(size: 17)).accessibilityLabel("Buscar contacto")
+            if model.hasInboxFilters { ActiveInboxFilters().environmentObject(model) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(model.pagedProspects) { p in
+                            Button { model.selectedID = p.id; model.section = model.inboxHistory ? "Historial" : "Sin responder" } label: { ProspectRow(prospect: p) }.buttonStyle(.plain).id(p.id)
+                            Divider().padding(.horizontal, 8)
+                        }
                     }
-                }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.white,in:RoundedRectangle(cornerRadius:10)).clipShape(RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(Color.gray.opacity(0.18)))
-            }.padding(18).background(Color(red:0.945,green:0.96,blue:0.985))
-        }.tint(accent).preferredColorScheme(.light)
-        .onChange(of:model.selectedID){_,_ in model.requestSelectedRefresh()}
-        .sheet(isPresented:$adding) {ImportView().environmentObject(model)}
-        .sheet(isPresented:$model.showConnection) {ConnectionView().environmentObject(model)}
-        .alert("No se pudo completar la acción",isPresented:Binding(get:{model.error != nil},set:{if !$0 {model.error=nil}})) {Button("Entendido") {model.error=nil}} message:{Text(model.error ?? "")}
+                }.onChange(of: model.pagination.index) { _, _ in if let first = model.pagedProspects.first { proxy.scrollTo(first.id, anchor: .top) } }
+            }
+            if model.prospects.isEmpty { Text("Sin resultados").foregroundStyle(.secondary).frame(maxWidth: .infinity) }
+            HStack {
+                Text(model.pagination.label).font(.system(size: 14)).foregroundStyle(.secondary)
+                Spacer()
+                Button { model.inboxPage = model.pagination.index - 1; model.reconcileInbox() } label: { Image(systemName: "chevron.left") }.disabled(model.pagination.index == 0).accessibilityLabel("Página anterior")
+                Button { model.inboxPage = model.pagination.index + 1; model.reconcileInbox() } label: { Image(systemName: "chevron.right") }.disabled(model.pagination.index + 1 >= model.pagination.count).accessibilityLabel("Página siguiente")
+            }
+            Divider()
+            HStack {
+                Button { model.section = "Envíos e historial" } label: { Label("Registro de envíos", systemImage: "clock.arrow.circlepath") }.buttonStyle(.plain).font(.system(size: 15))
+                Spacer()
+                Menu { Button("Configuración") { model.section = "Integraciones" }; Button("Carga manual opcional") { adding = true } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).frame(width: 24)
+            }
+        }.padding(18).frame(width: 310).background(Color(red: 0.985, green: 0.99, blue: 1))
+    }
+}
+struct InboxTabs: View {
+    let history: Bool
+    let select: (Bool) -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            tab("Sin responder", selected: !history) { select(false) }
+            Rectangle().fill(Color.gray.opacity(0.25)).frame(width: 1)
+            tab("Historial", selected: history) { select(true) }
+        }.frame(height: 38).background(.white).clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray.opacity(0.3)))
+            .accessibilityElement(children: .contain).accessibilityLabel("Vista de conversaciones")
+    }
+    private func tab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).font(.system(size: 15, weight: selected ? .semibold : .regular)).lineLimit(1).frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(selected ? Color.white : Color.primary).background(selected ? accent : .clear) }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 struct ProspectRow: View {
     @EnvironmentObject var model: AppModel
     let prospect: Prospect
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack { Text(prospect.name).font(.system(size: 17, weight: .semibold)).lineLimit(1); Spacer(); if prospect.demo { Text("DEMO").font(.system(size: 9, weight: .bold)).foregroundStyle(.orange) } }
-            Text(prospect.business.isEmpty ? "Rubro pendiente" : prospect.business).font(.system(size: 14)).foregroundStyle(.secondary)
-            if let stage = prospect.salesStage { SalesStageBadge(stage: stage) }
-            if prospect.messages.last?.incoming == true && !prospect.contactSuppressed { Text("Por responder").font(.system(size: 14, weight: .semibold)).foregroundStyle(.orange) }
-            if prospect.contactSuppressed && prospect.salesStage?.suppressesContact != true { Label("No contactar", systemImage: "hand.raised.fill").font(.system(size: 14)).foregroundStyle(.red) }
-        }.padding(13).frame(maxWidth: .infinity, alignment: .leading)
-            .background(model.selectedID == prospect.id ? accent.opacity(0.10) : Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(model.selectedID == prospect.id ? accent.opacity(0.35) : .clear))
-            .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(prospect.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                Spacer(minLength: 0)
+                if let stage = prospect.salesStage { SalesStageBadge(stage: stage, compact: true) }
+            }
+            Text(prospect.lastConversationMessage?.text ?? "Sin mensajes").font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+        }.padding(.horizontal, 12).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(model.selectedID == prospect.id ? accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle())
     }
 }
 struct ConversationView: View {
@@ -99,34 +121,9 @@ struct ConversationView: View {
     @State private var classifying = false
     @State private var registeringDatabase = false
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(prospect.name).font(.title2.bold())
-                        if let stage = prospect.salesStage { SalesStageBadge(stage: stage) }
-                        Text("\(prospect.channel.title) · \(prospect.channel.account)").font(.system(size: 14)).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button { model.openOriginal(prospect) } label: { Image(systemName: "arrow.up.right.square") }.help("Abrir conversación original")
-                }
-                if prospect.demo { Text("Demostración · sin envíos reales").font(.system(size: 14)).foregroundStyle(.orange) }
-                if prospect.contactSuppressed { Notice(text: "No contactar. Envío bloqueado.", symbol: "hand.raised", color: .red) }
-                if let notBefore = prospect.notBefore, notBefore > Date() { Notice(text: "Esperar hasta \(Cordoba.display(notBefore)).", symbol: "calendar", color: .orange) }
-                if !prospect.need.isEmpty && !prospect.need.hasPrefix("Consulta recibida por") {VStack(alignment: .leading, spacing: 8) {
-                    Text("Qué necesita").font(.system(size: 17, weight: .semibold))
-                    Text(prospect.need.isEmpty ? "Necesidad por confirmar" : prospect.need).font(.system(size: 17))
-                }}
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Últimos mensajes").font(.system(size: 18, weight: .semibold))
-                    Text("Revisión automática · cada 10 s, salvo pausa").font(.system(size:14)).foregroundStyle(.secondary)
-                    if prospect.sourceID != nil {
-                        Text("Leído: \(Cordoba.display(prospect.syncedAt))").font(.system(size:14)).foregroundStyle(.secondary)
-                        if Date().timeIntervalSince(prospect.syncedAt)>30 {Text("Buscando una lectura más reciente…").font(.system(size:15)).foregroundStyle(.orange)}
-                    }
-                    ForEach(Array(prospect.messages.suffix(3))) {m in MessageBubble(message:m,name:prospect.name,compact:true)}
-                    if prospect.messages.isEmpty {Text("Esperando la lectura del chat…").foregroundStyle(.secondary)}
-                }
+        VStack(alignment: .leading, spacing: 20) {
+            if !prospect.business.isEmpty { InfoLine(title: "Rubro", value: prospect.business) }
+            if !prospect.need.isEmpty { InfoLine(title: "Necesidad", value: prospect.need) }
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Próximo paso").font(.system(size: 17, weight: .semibold))
@@ -136,13 +133,6 @@ struct ConversationView: View {
                     Spacer(); Button("Programar") { date = prospect.nextFollowUp ?? Date().addingTimeInterval(86400); note = prospect.followUpNote; schedule = true }.disabled(prospect.contactSuppressed)
                 }.padding(14).background(accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                 Divider()
-                DisclosureGroup("Conversación completa (\(prospect.messages.count))") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Ultima lectura: \(Cordoba.display(prospect.syncedAt))").font(.system(size: 14)).foregroundStyle(.secondary)
-                        Text("El historial observado puede ser parcial. La aprobación usa la última lectura verificada.").font(.system(size: 14)).foregroundStyle(.orange)
-                        ForEach(prospect.messages) { m in MessageBubble(message: m, name: prospect.name) }
-                    }.padding(.top, 10)
-                }
                 DisclosureGroup("Ficha y contexto comercial") {
                     VStack(alignment: .leading, spacing: 14) {
                         InfoLine(title: "Identidad", value: "\(prospect.id)\n\(prospect.phone.isEmpty ? "Sin teléfono real" : prospect.phone)")
@@ -171,7 +161,6 @@ struct ConversationView: View {
                         Text("Desactualiza el borrador. Transcripción automática pendiente.").font(.system(size: 14)).foregroundStyle(.secondary)
                     }.padding(.top, 10)
                 }
-            }.padding(22)
         }.sheet(isPresented: $editContext) { ContextEditor(prospect: prospect).environmentObject(model) }
         .sheet(isPresented: $classifying) { SalesStageEditor(prospect: prospect).environmentObject(model) }
         .sheet(isPresented: $registeringDatabase) { DatabaseRegistrationView(prospect: prospect).environmentObject(model) }
@@ -210,40 +199,49 @@ struct DraftView: View {
     @State private var assistanceKind: String?
     @State private var writing = false
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Qué responder").font(.system(size:20,weight:.bold))
+        VStack(alignment: .leading, spacing: 16) {
+                Text("Respuesta sugerida").font(.system(size:20,weight:.bold))
                 if let d = model.currentDraft {
-                    Text(d.state == .draft ? "Borrador editable · todavía no enviado" : d.state.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(accent)
+                    if d.state != .draft { Text(d.state.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(accent) }
                     if d.stale {Notice(text:"Llegaron mensajes nuevos. Tu texto se conservó; revisá el chat antes de usarlo.",symbol:"exclamationmark.triangle",color:.orange)}
                     if d.text.isEmpty && !writing {
                         Text(d.objective).font(.system(size:18)).foregroundStyle(.secondary).padding(.vertical,12)
                         Button("Escribir un mensaje") {writing=true}
                         if d.objective.contains("audio") {Button("Abrir mensaje original") {model.openOriginal(prospect)}}
                     } else {
-                        Text("Este es el mensaje propuesto para el contacto. Podés editarlo.").font(.system(size:16)).foregroundStyle(.secondary)
                         TextEditor(text: Binding(get: { d.text }, set: { text in model.run { try $0.edit(d.id, text: text) } }))
-                            .font(.system(size: 18)).frame(height: 220).padding(10).background(.background, in: RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft)
+                            .font(.system(size: 19)).frame(height: 160).padding(10).background(.background, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft || model.sendingBusy)
                     }
                     if d.state == .draft {
-                        if !d.text.isEmpty {Button { do { review = try model.engine?.review(d.id) } catch { model.error = error.localizedDescription } } label: { Label(prospect.demo ? "Revisar simulación" : "Revisar y aprobar", systemImage: "checkmark.shield").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(d.stale || prospect.contactSuppressed)}
-                        if !prospect.demo,prospect.sourceID != nil,!d.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Button("Pedir aprobación en el celular") {Task {await model.publishCurrentReview()}}.disabled(model.remoteBusy || d.stale)
-                            if let remote=model.data.remoteReviews?.last(where:{$0.review.draftID==d.id}) {
-                                Text(remote.state=="pending" ? "Pendiente en XPortal Mobile" : remote.state=="publishing" ? "Publicación por comprobar" : remote.state=="changes_requested" ? "Cambios pedidos: \(remote.comment ?? "")" : remote.state).font(.system(size:14)).foregroundStyle(.secondary)
+                        HStack(spacing: 18) {
+                            Button("Dar indicaciones a la IA") { assistanceKind = "Indicaciones" }.buttonStyle(.plain).foregroundStyle(accent)
+                            Spacer()
+                            Button("Otra sugerencia") { model.run { try $0.regenerate(prospect.id) } }.buttonStyle(.plain).foregroundStyle(accent)
+                            if !d.text.isEmpty {
+                                Button { Task { await model.approveAndSend() } } label: {
+                                    Label(model.sendingBusy ? "Enviando…" : "Enviar", systemImage: "paperplane")
+                                        .font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                                        .frame(minWidth: 105, minHeight: 42).padding(.horizontal, 10)
+                                        .background(accent, in: RoundedRectangle(cornerRadius: 7))
+                                }.buttonStyle(.plain).disabled(model.sendingBusy || d.stale || prospect.contactSuppressed || prospect.demo)
+                                    .opacity(model.sendingBusy || d.stale || prospect.contactSuppressed || prospect.demo ? 0.45 : 1)
                             }
-                        }
-                        DisclosureGroup("Cambiar la propuesta") {HStack {
-                            Button("Cambiar enfoque") { assistanceKind = "Cambiar enfoque" }
-                            Button("Pedir una skill") { assistanceKind = "Solicitar skill" }
-                        }}
+                        }.disabled(model.sendingBusy)
+                        if !model.sendStatus.isEmpty { Text(model.sendStatus).font(.system(size: 15)).foregroundStyle(.secondary).textSelection(.enabled) }
                         if d.stale {HStack {
                             Button("Conservar mi texto") {model.run{try $0.keepEditedReply(d.id)}}
                             Button("Nueva sugerencia") {model.run{try $0.regenerate(prospect.id)}}
                         }}
                     } else if let op = model.currentOperation, op.review.draftID == d.id { OperationView(operation: op) }
                     if [.sent, .discarded, .failed].contains(d.state) { Button("Preparar otra respuesta") { model.run { try $0.regenerate(prospect.id) } } }
+                    DisclosureGroup("Más opciones") { VStack(alignment: .leading, spacing: 16) {
+                        if !prospect.demo,prospect.sourceID != nil,!d.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button("Pedir aprobación en el celular") {Task {await model.publishCurrentReview()}}.disabled(model.remoteBusy || d.stale)
+                            if let remote=model.data.remoteReviews?.last(where:{$0.review.draftID==d.id}) {
+                                Text(remote.state=="pending" ? "Pendiente en XPortal Mobile" : remote.state=="publishing" ? "Publicación por comprobar" : remote.state=="changes_requested" ? "Cambios pedidos: \(remote.comment ?? "")" : remote.state).font(.system(size:14)).foregroundStyle(.secondary)
+                            }
+                        }
                     DisclosureGroup("Material (\(d.attachments.count) archivos · \(d.sources.count) enlaces)") {
                         VStack(alignment: .leading, spacing: 12) {
                             ForEach(d.sources) { s in
@@ -270,10 +268,10 @@ struct DraftView: View {
                         }.padding(.top, 10)
                     }
                     DisclosureGroup("Aprobación desde el celular") { RemoteApprovalInfo().padding(.top, 10) }
+                    }}
                 } else { Text("No hay propuesta preparada."); Button("Preparar respuesta") { model.run { try $0.regenerate(prospect.id) } } }
-                Text("El envío lo hacés vos, después de revisar.").font(.system(size: 14)).foregroundStyle(.secondary)
-            }.padding(20)
-        }.background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
+                Text("Vos decidís cuándo enviar.").font(.system(size: 14)).foregroundStyle(.secondary)
+        }.padding(.vertical, 8)
         .sheet(item: $review) { ReviewView(review: $0).environmentObject(model) }
         .sheet(isPresented: Binding(get: { assistanceKind != nil }, set: { if !$0 { assistanceKind = nil } })) {
             if let d = model.currentDraft, let kind = assistanceKind { AssistanceEditor(draft: d, kind: kind).environmentObject(model) }
@@ -301,12 +299,12 @@ struct AssistanceEditor: View {
     init(draft: Draft, kind: String) { self.draft = draft; self.kind = kind; _text = State(initialValue: draft.text) }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(kind == "Cambiar enfoque" ? "Cambiar el enfoque" : "Pedir una nueva skill").font(.title2.bold())
-            TextField(kind == "Cambiar enfoque" ? "Qué enfoque querés darle?" : "Qué debería poder hacer la skill?", text: $instruction, axis: .vertical).lineLimit(3...5).textFieldStyle(.roundedBorder)
+            Text(kind == "Indicaciones" ? "Indicaciones para este contacto" : kind == "Cambiar enfoque" ? "Cambiar el enfoque" : "Pedir una nueva skill").font(.title2.bold())
+            TextField(kind == "Indicaciones" ? "Qué debe recordar para próximas respuestas?" : kind == "Cambiar enfoque" ? "Qué enfoque querés darle?" : "Qué debería poder hacer la skill?", text: $instruction, axis: .vertical).lineLimit(3...5).textFieldStyle(.roundedBorder)
             if kind == "Cambiar enfoque" { Text("Ajustá el mensaje").font(.system(size: 17, weight: .semibold)); TextEditor(text: $text).frame(height: 180).border(.quaternary) }
-            Text(kind == "Cambiar enfoque" ? "Guardás el enfoque y tu texto editado. Después deberás revisar y aprobar la nueva versión." : "La solicitud queda registrada en esta Mac. No instala ni ejecuta una skill y todavía no se envía a XPortal Mobile.").font(.system(size: 14)).foregroundStyle(.secondary)
-            HStack { Button("Cancelar") { dismiss() }; Spacer(); Button(kind == "Cambiar enfoque" ? "Guardar nueva versión" : "Guardar solicitud") {
-                model.run { try $0.requestAssistance(draft.id, kind: kind, instruction: instruction, editedText: kind == "Cambiar enfoque" ? text : nil) }; dismiss()
+            Text(kind == "Indicaciones" ? "Se guardan para este contacto en esta Mac. La interpretación con IA y la sincronización de estas indicaciones con XPortal todavía están pendientes." : kind == "Cambiar enfoque" ? "Guardás el enfoque y tu texto editado. Después deberás revisar y aprobar la nueva versión." : "La solicitud queda registrada en esta Mac. No instala ni ejecuta una skill y todavía no se envía a XPortal Mobile.").font(.system(size: 14)).foregroundStyle(.secondary)
+            HStack { Button("Cancelar") { dismiss() }; Spacer(); Button(kind == "Indicaciones" ? "Guardar indicación" : kind == "Cambiar enfoque" ? "Guardar nueva versión" : "Guardar solicitud") {
+                model.run { try $0.requestAssistance(draft.id, kind: kind, instruction: instruction, editedText: kind == "Cambiar enfoque" ? text : nil) }; if model.error == nil { dismiss() }
             }.buttonStyle(.borderedProminent).disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
         }.padding(28).frame(width: 580)
     }

@@ -55,10 +55,21 @@
     const name=title||main.querySelector('header [title]')?.getAttribute('title')||phone;
     return {phone,name,messages,observedAt:new Date().toISOString()};
   }
-  async function publish(){if(capturing)return{ok:false};capturing=true;try{const snapshot=captureSnapshot();if(!snapshot)return{ok:false};return await chrome.runtime.sendMessage({type:'snapshot',snapshot});}catch{return{ok:false};}finally{capturing=false;}}
+  async function publish(){
+    if(capturing)return{ok:false};capturing=true;
+    try {
+      const snapshot=captureSnapshot();if(!snapshot)return{ok:false};
+      const reply=await chrome.runtime.sendMessage({type:'snapshot',snapshot,sendAdapter:1});
+      if(reply?.send && globalThis.XSoftApprovedSender) {
+        const result=await globalThis.XSoftApprovedSender.send(reply.send,snapshot,captureSnapshot);
+        await chrome.runtime.sendMessage({type:'send-result',result});
+      }
+      return reply;
+    }catch{return{ok:false};}finally{capturing=false;}
+  }
   function scrollToLatest(){const main=document.querySelector('#main');const nodes=main?.querySelectorAll('[data-id]');let node=nodes?.[nodes.length-1];for(let n=0;node&&node!==main&&n<12;node=node.parentElement,n++){if(node.scrollHeight>node.clientHeight+50&&/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)){node.scrollTop=node.scrollHeight;return;}}}
   globalThis.XSoftSalesReader={snapshot:captureSnapshot,title:headerTitle,busy:()=>capturing,scrollToLatest,clearIdentity:()=>{remembered=null;},
     captureNow:publish,rememberPhone:(title,phone)=>{if(headerTitle()!==title||!/^\d{8,15}$/.test(phone))return false;remembered={title,phone};return true;}};
   new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(publish,1500);}).observe(document.body,{subtree:true,childList:true,characterData:true});
-  setInterval(publish,15000);void publish();
+  setInterval(publish,3000);void publish();
 })();

@@ -12,8 +12,7 @@ canales. Se pausa durante 30 segundos tras una interacción,
 si hay una búsqueda activa o si el chat abierto contiene un borrador. Una sola
 pestaña emparejada puede tener el lector. No abre otras sesiones ni perfiles.
 
-Abrir un chat puede marcar sus mensajes como leídos. Nunca escribe en el
-compositor ni envía mensajes. Las aprobaciones de envío son independientes.
+Abrir un chat puede marcar sus mensajes como leídos. El recorrido no escribe en el compositor ni envía mensajes. En 0.5.0 el módulo separado de envío actúa únicamente tras pulsar Enviar en la app y pausa la navegación mientras ejecuta la orden.
 
 Para nombres guardados, abre la información del contacto y acepta solamente un
 teléfono internacional inequívoco, confirmado contra el encabezado antes de

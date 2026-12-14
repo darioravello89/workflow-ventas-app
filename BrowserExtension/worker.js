@@ -23,11 +23,15 @@ chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       if(!await ownedReaderTab(sender))return{ok:false,message:'Ya hay otra pestaña comercial observada.'};
       return await chrome.runtime.sendNativeMessage(HOST,{type:message.type,instanceId:await instance(),progress:message.progress});
     }
+    if(message?.type==='send-result') {
+      if(!await ownedReaderTab(sender))return{ok:false};
+      return await chrome.runtime.sendNativeMessage(HOST,{type:'send-result',instanceId:await instance(),result:message.result});
+    }
     if(message?.type==='snapshot') {
       if(!await ownedReaderTab(sender))return{ok:false};
       const control=await chrome.runtime.sendNativeMessage(HOST,{type:'reader-status',instanceId:await instance()});
       if(sender.tab.active!==true&&control.enabled!==true)return{ok:false};
-      return await chrome.runtime.sendNativeMessage(HOST,{type:'snapshot',instanceId:await instance(),snapshot:message.snapshot});
+      return await chrome.runtime.sendNativeMessage(HOST,{type:'snapshot',instanceId:await instance(),snapshot:message.snapshot,sendAdapter:message.sendAdapter===1?1:0});
     }
     return {ok:false,message:'Origen o emparejamiento no autorizado.'};
   })().then(reply).catch(()=>reply({ok:false,message:'No se pudo conectar con Workflow Ventas. Verificá la app y el emparejamiento.'}));

@@ -36,4 +36,17 @@ import XCTest
         try e.synchronize(input("b",text:"Tengo una ferretería"));try e.refreshUntouchedSuggestions()
         XCTAssertTrue(e.workspace.drafts.last!.objective.contains("Preguntar solo por el stock"))
     }
+    func testSavedContactGuidanceSurvivesRegenerationWithoutApprovingOrSending() throws {
+        let storage = MemoryStorage(), e = try WorkflowEngine(storage: storage)
+        try e.synchronize(input("a"))
+        let p = e.workspace.prospects[0], d = e.workspace.drafts[0]
+        try e.requestAssistance(d.id, kind: "Indicaciones", instruction: "Primero confirmar cuántas sucursales tiene")
+        try e.regenerate(p.id)
+        let reloaded = try WorkflowEngine(storage: storage)
+        XCTAssertEqual(reloaded.workspace.assistanceRequests?.last?.prospectID, p.id)
+        XCTAssertTrue(reloaded.workspace.drafts.last!.objective.contains("cuántas sucursales"))
+        XCTAssertEqual(reloaded.workspace.drafts.last!.state, .draft)
+        XCTAssertTrue(reloaded.workspace.operations.isEmpty)
+    }
+
 }

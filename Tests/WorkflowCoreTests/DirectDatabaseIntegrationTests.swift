@@ -65,6 +65,7 @@ final class DirectDatabaseIntegrationTests: XCTestCase {
         do { try await db.recordStage(databaseID: id, expectedPhone: phone, eventID: first, stage: .interested, reason: "Interés confirmado", credentials: c); XCTFail("Revirtió una etiqueta posterior") } catch {}
         let rows = try await db.prospects(c)
         XCTAssertEqual(rows.first(where: { $0.id == id })?.workflowTag, "Cliente")
+        XCTAssertEqual(Set(rows.first(where: { $0.id == id })?.tags ?? []), ["Cliente", "Mayorista"])
     }
     func testConcurrentRegistrationsFromThisConnectorCreateOneProspect() async throws {
         let c = try await fixture(), db = DirectSalesDatabase()

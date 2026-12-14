@@ -7,7 +7,16 @@ import WorkflowCore
     @Published var data = Workspace()
     @Published var error: String?
     @Published var selectedID: String? = nil
-    @Published var section = "Por revisar"
+    @Published var section = "Sin responder"
+    @Published var inboxHistory = false
+    @Published var inboxPage = 0
+    @Published var tagFilters: Set<String> = []
+    @Published var tagMatch: TagMatch = .any
+    @Published var responseFilter: ConversationResponseState?
+    @Published var stageFilters: Set<SalesStage> = []
+    @Published var filterFrom: Date?
+    @Published var filterThrough: Date?
+    @Published var pageSize = [10,20,50,100].contains(UserDefaults.standard.integer(forKey: "conversationsPerPage")) ? UserDefaults.standard.integer(forKey: "conversationsPerPage") : 20
     @Published var search = ""
     @Published var showDemo = false
     @Published var notifications = UserDefaults.standard.bool(forKey: "followUpNotifications")
@@ -18,6 +27,9 @@ import WorkflowCore
     @Published var connecting = false
     @Published var showConnection = false
     @Published var remoteBusy = false
+    @Published var sendingBusy = false
+    @Published var sendStatus = ""
+    private var sendingProspectID: String?
     @Published var databaseStatus = "BD sin conectar"
     @Published var databaseConfigured = false
     @Published var databaseBusy = false
@@ -125,7 +137,7 @@ import WorkflowCore
     func requestSelectedRefresh() {
         guard let storage else{return}
         let url=storage.directory.appendingPathComponent("browser-reader-focus.json")
-        guard !showConnection,section != "Integraciones",section != "Envíos e historial",let p=selected,p.channel == .whatsapp,p.verified,!p.demo,WorkflowEngine.validPhone(p.phone)else{try? FileManager.default.removeItem(at:url);return}
+        guard !showConnection,section != "Integraciones",section != "Envíos e historial",let p=(sendingProspectID.flatMap { id in data.prospects.first { $0.id == id } } ?? selected),p.channel == .whatsapp,p.verified,!p.demo,WorkflowEngine.validPhone(p.phone)else{try? FileManager.default.removeItem(at:url);return}
         do {
             let value:[String:Any]=["phone":p.phone,"expiresAt":Date().addingTimeInterval(20).timeIntervalSince1970]
             try JSONSerialization.data(withJSONObject:value).write(to:url,options:.atomic)
@@ -211,6 +223,47 @@ import WorkflowCore
         data = engine.workspace
         databaseStatus = "Prospecto #\(id) registrado y verificado en la BD"
     }
+    func approveAndSend() async {
+        guard !sendingBusy, let engine, let storage, let draft = currentDraft else { return }
+        let displayedText = draft.text, displayedRevision = draft.revision
+        let displayedIsDemo = selected?.demo != false
+        sendingBusy = true; sendingProspectID = draft.prospectID; sendStatus = "Comprobando conversación…"
+        defer { sendingBusy = false; sendingProspectID = nil; data = engine.workspace; requestSelectedRefresh() }
+        do {
+            guard !displayedIsDemo else { throw WorkflowError.blocked("Es una demostración: no se envían mensajes reales.") }
+            // A click on Enviar authorizes only this displayed revision. No scheduler calls this method.
+            let broker = BrowserSendBroker(root: storage.directory)
+            var binding = try broker.binding()
+            guard binding["profile"]as?String == "Ventas", binding["instanceId"]is String else { throw WorkflowError.blocked("Vinculá la extensión de Ventas antes de enviar.") }
+            if binding["allowSending"]as?Bool != true {
+                binding["allowSending"] = true; binding["sendEnabledAt"] = Date().timeIntervalSince1970
+                let url = storage.directory.appendingPathComponent("browser-binding.json")
+                try JSONSerialization.data(withJSONObject: binding).write(to: url, options: .atomic)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            }
+            requestSelectedRefresh()
+            ingestBrowserInbox()
+            let review = try engine.review(draft.id)
+            guard review.text == displayedText, review.revision == displayedRevision else { throw WorkflowError.blocked("La propuesta cambió. Revisá el texto actualizado antes de enviar.") }
+            let transport = BrowserSendTransport(root: storage.directory)
+            let deadline = Date().addingTimeInterval(40)
+            while true {
+                do { _ = try await transport.verify(review: review); break }
+                catch {
+                    guard error.localizedDescription.hasPrefix("Esperando"), Date() < deadline else { throw error }
+                    sendStatus = "Actualizando el chat antes de enviar…"
+                    try await Task.sleep(nanoseconds: 500_000_000)
+                    ingestBrowserInbox(); requestSelectedRefresh()
+                    let current = try engine.draft(draft.id)
+                    guard current.text == displayedText, current.revision == displayedRevision, !current.stale else { throw WorkflowError.blocked("Llegó información nueva. Tu texto se conservó; revisalo antes de enviar.") }
+                }
+            }
+            sendStatus = "Enviando…"
+            try await engine.sendApproved(review, explicitApproval: true, transport: transport)
+            let state = engine.workspace.operations.last(where: { $0.review.draftID == draft.id })?.state
+            sendStatus = state == .sent ? "Mensaje enviado" : state == .failed ? "No se inició el envío. Revisá el resultado." : "Resultado por comprobar. No se reintentará automáticamente."
+        } catch { sendStatus = error.localizedDescription }
+    }
     func publishCurrentReview() async {
         guard !remoteBusy,let engine,let draft=currentDraft else{return}
         guard api.signedIn else{showConnection=true;return}
@@ -267,21 +320,38 @@ import WorkflowCore
         let count = data.prospects.filter { $0.salesStage == stage && (!$0.demo || showDemo) }.count
         return "\(stage.title) (\(count))"
     }
-    var prospects: [Prospect] {
-        data.prospects.filter { p in
-            let d = data.drafts.last { $0.prospectID == p.id }
-            let matches = search.isEmpty || "\(p.name) \(p.phone) \(p.id) \(p.business) \(p.salesStage?.title ?? "")".localizedCaseInsensitiveContains(search)
-            let include: Bool
-            if section.hasPrefix("Estado:") {
-                include = p.salesStage?.rawValue == String(section.dropFirst(7))
-            } else { switch section {
-            case "Por revisar": include = !p.contactSuppressed && (d?.state == .draft || d?.state == .awaitingManual || d?.state == .uncertain)
-            case "Sin responder": include = p.messages.last?.incoming == true && !p.contactSuppressed
-            case "Seguimientos": include = !p.contactSuppressed && p.taskState == "Pendiente" && p.nextFollowUp.map { $0 < Cordoba.calendar.startOfDay(for: Date()).addingTimeInterval(86400) } == true
-            default: include = true
-            } }
-            return include && matches && (!p.demo || showDemo)
-        }
+    var inboxQuery: ConversationQuery {
+        var query = ConversationQuery()
+        query.unansweredOnly = !inboxHistory; query.search = search; query.tags = tagFilters
+        query.tagMatch = tagMatch; query.responseState = responseFilter; query.salesStages = stageFilters
+        query.from = filterFrom; query.through = filterThrough; query.showDemo = showDemo
+        return query
+    }
+    var prospects: [Prospect] { inboxQuery.results(in: data.prospects) }
+    var pagination: ConversationPage { ConversationPage(total: prospects.count, size: pageSize, index: inboxPage) }
+    var pagedProspects: [Prospect] { Array(prospects[pagination.range]) }
+    var availableTags: [String] { Set(data.prospects.filter { !$0.demo || showDemo }.flatMap { $0.conversationTags }).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+    var hasInboxFilters: Bool { !tagFilters.isEmpty || responseFilter != nil || !stageFilters.isEmpty || filterFrom != nil || filterThrough != nil }
+    func resetInboxFilters() {
+        tagFilters = []; stageFilters = []; responseFilter = nil; filterFrom = nil; filterThrough = nil
+    }
+    func reconcileInbox(resetPage: Bool = false) {
+        if resetPage { inboxPage = 0 }
+        inboxPage = pagination.index
+        let visible = pagedProspects
+        if !visible.contains(where: { $0.id == selectedID }) { selectedID = visible.first?.id }
+        requestSelectedRefresh()
+    }
+    func selectInbox(history: Bool) {
+        inboxHistory = history; section = history ? "Historial" : "Sin responder"
+        // The tab must not retain an incompatible response-state filter.
+        if !history && responseFilter != .unanswered { responseFilter = nil }
+        reconcileInbox(resetPage: true)
+    }
+    func setPageSize(_ value: Int) {
+        guard [10,20,50,100].contains(value) else { return }
+        pageSize = value; UserDefaults.standard.set(value, forKey: "conversationsPerPage")
+        reconcileInbox(resetPage: true)
     }
     func openOriginal(_ p: Prospect) {
         do {

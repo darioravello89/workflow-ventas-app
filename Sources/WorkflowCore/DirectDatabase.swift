@@ -23,6 +23,7 @@ public struct DatabaseProspect: Decodable, Equatable, Identifiable {
     public var business: String
     public var stage: String
     public var workflowTag: String?
+    public var tags: [String]?
 }
 public struct DatabaseBusiness: Decodable, Identifiable { public var id: Int; public var name: String }
 public struct DatabaseProspectSnapshot { public var items: [DatabaseProspect]; public var tagsAvailable: Bool }
@@ -126,6 +127,7 @@ public struct DirectSalesDatabase {
     public func prospectSnapshot(_ credentials: DatabaseCredentials) async throws -> DatabaseProspectSnapshot {
         let sql = """
         SELECT JSON_OBJECT('id',p.ID_Prospecto,'name',COALESCE(p.Nombre_Contacto,''),'phone',COALESCE(p.Telefono,''),'business',COALESCE(r.Nombre,''),'stage',COALESCE(e.Nombre,''),
+        'tags',(SELECT COALESCE(JSON_ARRAYAGG(t.Nombre),JSON_ARRAY()) FROM xsoft.t_emp_ProspectoEtiquetaRelacion rel JOIN xsoft.t_emp_ProspectoEtiqueta t ON t.ID_ProspectoEtiqueta=rel.ID_ProspectoEtiqueta WHERE rel.ID_Prospecto=p.ID_Prospecto AND t.ID_Empresa=1 AND t.ID_UsuarioAmbito=405 AND t.activo=1),
         'workflowTag',(SELECT IF(COUNT(*)=1,MIN(t.Nombre),NULL) FROM xsoft.t_emp_ProspectoEtiquetaRelacion rel JOIN xsoft.t_emp_ProspectoEtiqueta t ON t.ID_ProspectoEtiqueta=rel.ID_ProspectoEtiqueta WHERE rel.ID_Prospecto=p.ID_Prospecto AND t.ID_Empresa=1 AND t.ID_UsuarioAmbito=405 AND t.activo=1 AND t.Nombre IN (\(stageNamesSQL))))
         FROM xsoft.t_emp_Prospecto p LEFT JOIN xsoft.t_mae_Rubro r ON r.ID_Rubro=p.ID_Rubro
         LEFT JOIN xsoft.t_emp_ProspectoEstado e ON e.ID_ProspectoEstado=p.ID_ProspectoEstado

@@ -11,6 +11,16 @@ public enum DraftGenerator {
         var objective: String
         if p.contactSuppressed {
             text = ""; objective = "No contactar. Se respeta el pedido registrado."
+        } else if last.hasPrefix("[mensaje sin texto:") {
+            text="";objective="Hay un audio o archivo pendiente de revisar. Abrí el mensaje original antes de preparar una respuesta."
+        } else if ["no me escribas", "no me contactes", "no me contacten"].contains(where:last.contains) {
+            text="";objective="El contacto pidió no recibir mensajes. Revisá y registrá la supresión de contacto."
+        } else if p.databaseProspectID == nil && p.sourceID != nil && (p.business.isEmpty || GreetingPolicy.greeting(for:p.name)=="Hola!") {
+            let missingName=GreetingPolicy.greeting(for:p.name)=="Hola!"
+            if missingName && p.business.isEmpty {text="Hola! Cómo te llamás y qué negocio tenés? Así te paso la información que te sirva."}
+            else if missingName {text="Hola! Cómo te llamás? Así te paso la información para tu negocio."}
+            else {text="\(greeting) Qué negocio tenés y qué necesitás resolver?"}
+            objective="Relevar solamente los datos mínimos que faltan para registrar el prospecto."
         } else if last.contains("demo") && p.business.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             text = "\(greeting) Contame qué negocio tenés, así te paso el material que corresponde a tu rubro."
             objective = "Identificar el rubro antes de recomendar video y PDF."

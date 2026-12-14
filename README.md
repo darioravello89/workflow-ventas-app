@@ -1,6 +1,8 @@
 # Workflow Ventas para macOS
 
-Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.4: lectura de WhatsApp Web vinculada en esta Mac, conexión directa de prospectos con vendedor y estados comerciales. La contraseña de BD debe configurarse en la app; la aprobación móvil sigue pendiente del backend. El envío continúa asistido.** Las fichas de demostración se muestran solo al habilitarlas en Configuración. No usa la sesión de ChatGPT/Codex como backend.
+La version 0.4.4 incorpora [lectura automatica de conversaciones pendientes](docs/pending-reader.md), clasificacion y altas con datos minimos explicitos. Los envios requieren aprobacion.
+
+Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.4.4: recorrido automático de WhatsApp Ventas, conexión de prospectos con vendedor, altas con datos explícitos y estados comerciales. La contraseña de BD debe configurarse en la app; la aprobación móvil sigue pendiente del backend. El envío continúa asistido.** Las fichas de demostración se muestran solo al habilitarlas en Configuración. No usa la sesión de ChatGPT/Codex como backend.
 
 ## Instalar en esta Mac
 
@@ -27,7 +29,7 @@ Para conectar directamente los prospectos: **Conectar canales → Base de datos 
 
 La interfaz sigue el prototipo solicitado: cabecera azul, estado de la última lectura, bandeja lateral y panel de detalle claro. Usá **Conectar canales** para iniciar una sesión propia de XPortal y configurar el vínculo de Chrome. La app actualiza las fuentes y decisiones cada 30 segundos. No hace falta copiar conversaciones cuando el adaptador está activo.
 
-**Todavía no está activado de punta a punta en producción:** el puente se entregó en el [PR de backend 750](https://github.com/darioravello89/xgestionbackend/pull/750), en borrador y sin desplegar. WhatsApp Web requiere instalar y emparejar la extensión; su cobertura es la conversación individual abierta, no todos los chats cerrados. Ver [estado, límites y activación](docs/connection-v3.md).
+**Todavía no está activado de punta a punta en producción:** el puente se entregó en el [PR de backend 750](https://github.com/darioravello89/xgestionbackend/pull/750), en borrador y sin desplegar. WhatsApp Web requiere instalar y emparejar la extensión; el lector recorre la bandeja activa por lotes. Ver [alcance actual](docs/pending-reader.md) y [estado, límites y activación](docs/connection-v3.md).
 
 **Pedir aprobación en el celular** publica la revisión exacta y recupera Aprobar/Pedir cambios desde la bandeja existente de XPortal Mobile. No concede permisos CTO a vendedor. Aprobar prepara un envío asistido; no envía por sí solo. Los adjuntos se bloquean para revisión móvil mientras falte el visor seguro.
 
@@ -39,7 +41,7 @@ La interfaz sigue el prototipo solicitado: cabecera azul, estado de la última l
 4. Escribí una nota del ensayo, confirmá el resultado ficticio y registrá el envío simulado. Simulá después el registro externo. Todo queda identificado como simulación en Historial.
 5. Cerrá con Salir y reabrí: se conservan fichas, borradores, revisiones y resultados.
 
-Para un contacto real, usá **Nuevo prospecto** con ID estable del origen, teléfono internacional ya verificado (solo dígitos, sin adivinar prefijos), canal, necesidad e historial relevante. Las importaciones son manuales y no crean ni actualizan prospectos en XPortal. En **Editar contexto** podés guardar producto, necesidad, objeciones, compromisos y una fecha acordada antes de la cual no se debe contactar; esto exige regenerar y revisar la propuesta. Una ficha ya importada se vuelve a abrir por su ID; no se fusionan contactos por nombre.
+Para un contacto real, usá **Nuevo prospecto** con ID estable del origen, teléfono internacional ya verificado (solo dígitos, sin adivinar prefijos), canal, necesidad e historial relevante. La lectura y clasificación son automáticas. El alta en la BD requiere nombre y rubro explícitos, teléfono verificado y ausencia de conflictos. La carga manual es opcional. En **Editar contexto** podés guardar producto, necesidad, objeciones, compromisos y una fecha acordada antes de la cual no se debe contactar; esto exige regenerar y revisar la propuesta. Una ficha ya importada se vuelve a abrir por su ID; no se fusionan contactos por nombre.
 
 En WhatsApp, **Abrir original** usa exclusivamente el perfil de Chrome cuyo nombre visible es `Ventas`. Se lee solo el mapa de nombres de perfiles de Chrome, nunca cookies, contraseñas ni la sesión del navegador. Si falta el perfil o es ambiguo, se bloquea. La cuenta de WhatsApp debe verificarse visualmente: el nombre del perfil no demuestra qué número está conectado.
 

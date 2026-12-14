@@ -1,7 +1,9 @@
-// Read-only adapter. Never clicks chats, types, sends messages, reads cookies or executes conversation content.
+// Reads the selected chat. Inbox navigation is isolated in pending-chats.js.
 (() => {
   'use strict';
   let timer;
+  let remembered=null,capturing=false;
+  function headerTitle(){const header=document.querySelector('#main header');const title=header?.querySelector('[data-testid="conversation-info-header-chat-title"]')?.textContent?.trim()||header?.querySelector('[title]')?.getAttribute('title')?.trim()||'';return title.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim();}
   function dateFromLabel(label) {
     const m=/\[(\d{1,2}):(\d{2})(?::\d{2})?,\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})\]/.exec(label||'');
     if(!m)return null;
@@ -9,7 +11,7 @@
     const date=new Date(`${year}-${m[4].padStart(2,'0')}-${m[3].padStart(2,'0')}T${m[1].padStart(2,'0')}:${m[2]}:00-03:00`);
     return Number.isNaN(date.getTime())?null:date.toISOString();
   }
-  async function capture() {
+  function captureSnapshot() {
     const main=document.querySelector('#main');if(!main)return;
     const nodes=[...main.querySelectorAll('[data-id]')].filter(e=>e.querySelector('[data-pre-plain-text]'));
     const ids=nodes.map(e=>e.getAttribute('data-id')||'');
@@ -22,7 +24,9 @@
     const contact=header?.querySelector('button[aria-label="Información de contacto"], button[aria-label="Contact info"]');
     const titlePhone=contact && /^\+[0-9][0-9 ()-]{6,24}$/.test(title) ? title.replace(/[^0-9]/g,'') : null;
     if(phones.length>1 || (titlePhone && phones.length===1 && phones[0]!==titlePhone))return;
-    const phone=phones[0]||titlePhone;
+    const verified=contact&&remembered?.title===headerTitle()?remembered.phone:null;
+    if(verified&&phones.length===1&&phones[0]!==verified)return;
+    const phone=phones[0]||titlePhone||verified;
     if(!phone || !/^[0-9]{8,15}$/.test(phone))return;
     const messages=[];
     for(const el of nodes.slice(-100)) {
@@ -34,7 +38,7 @@
         const tailIn=!!el.querySelector('[data-testid="tail-in"], [data-icon="tail-in"]');
         const tailOut=!!el.querySelector('[data-testid="tail-out"], [data-icon="tail-out"], [data-icon="wds-ic-sent"], [data-icon="wds-ic-delivered"], [data-icon="wds-ic-read"], [data-icon="msg-check"], [data-icon="msg-dblcheck"]');
         const sender=/^\[[^\]]+\]\s*(.+):\s*$/.exec(label||'')?.[1]?.trim()||'';
-        const fromContact=/^\+[0-9 ()-]+$/.test(sender) && sender.replace(/[^0-9]/g,'')===phone;
+        const fromContact=(/^\+[0-9 ()-]+$/.test(sender) && sender.replace(/[^0-9]/g,'')===phone)||(!!verified&&sender===headerTitle());
         const status=el.querySelector('[data-testid="msg-meta"] [aria-label]')?.getAttribute('aria-label')?.trim()||'';
         const outgoingStatus=/^(Leído|Entregado|Enviado|Read|Delivered|Sent)$/i.test(status);
         // Never treat an unknown direction as an incoming customer message.
@@ -42,13 +46,17 @@
         if(explicitIn===explicitOut)continue;
         incoming=explicitIn;
       }
-      const text=[...el.querySelectorAll('.selectable-text')].map(e=>e.textContent||'').join('\n').slice(0,10000);
-      if(text)messages.push({id,text,incoming,date});
+      const text=[...el.querySelectorAll('.selectable-text')].map(e=>e.textContent||'').join('\n').slice(0,10000)||'[Mensaje sin texto: revisar audio o archivo en WhatsApp]';
+      messages.push({id,text,incoming,date});
     }
     if(!messages.length)return;
     const name=title||main.querySelector('header [title]')?.getAttribute('title')||phone;
-    await chrome.runtime.sendMessage({type:'snapshot',snapshot:{phone,name,messages,observedAt:new Date().toISOString()}}).catch(()=>{});
+    return {phone,name,messages,observedAt:new Date().toISOString()};
   }
-  new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(capture,1500);}).observe(document.body,{subtree:true,childList:true,characterData:true});
-  setInterval(capture,15000);capture();
+  async function publish(){if(capturing)return{ok:false};capturing=true;try{const snapshot=captureSnapshot();if(!snapshot)return{ok:false};return await chrome.runtime.sendMessage({type:'snapshot',snapshot});}catch{return{ok:false};}finally{capturing=false;}}
+  function scrollToLatest(){const main=document.querySelector('#main');const nodes=main?.querySelectorAll('[data-id]');let node=nodes?.[nodes.length-1];for(let n=0;node&&node!==main&&n<12;node=node.parentElement,n++){if(node.scrollHeight>node.clientHeight+50&&/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)){node.scrollTop=node.scrollHeight;return;}}}
+  globalThis.XSoftSalesReader={snapshot:captureSnapshot,title:headerTitle,busy:()=>capturing,scrollToLatest,
+    captureNow:publish,rememberPhone:(title,phone)=>{if(headerTitle()!==title||!/^\d{8,15}$/.test(phone))return false;remembered={title,phone};return true;}};
+  new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(publish,1500);}).observe(document.body,{subtree:true,childList:true,characterData:true});
+  setInterval(publish,15000);void publish();
 })();

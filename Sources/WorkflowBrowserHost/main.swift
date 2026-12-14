@@ -26,7 +26,18 @@ while let header=exact(4) {
             try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:bindingURL.path)
             reply(["ok":true]);continue
         }
-        guard message["type"]as?String=="snapshot",binding["profile"]as?String=="Ventas",binding["instanceId"]as?String==instance,
+        guard binding["profile"]as?String=="Ventas",binding["instanceId"]as?String==instance else{throw NSError(domain:"binding",code:3)}
+        if message["type"]as?String=="reader-status" {reply(["ok":true,"enabled":binding["autoReadPending"]as?Bool ?? true]);continue}
+        if message["type"]as?String=="reader-progress" {
+            guard let progress=message["progress"]as?[String:Any],let state=progress["state"]as?String,state.count<=120,
+                  let pending=progress["pending"]as?Int,(0...2000).contains(pending),let observed=progress["observed"]as?Int,(0...2000).contains(observed)else{throw NSError(domain:"progress",code:4)}
+            let status:[String:Any]=["state":state,"pending":pending,"observed":observed,"at":Date().timeIntervalSince1970]
+            let target=root.appendingPathComponent("browser-reader-status.json")
+            try JSONSerialization.data(withJSONObject:status).write(to:target,options:.atomic)
+            try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:target.path)
+            reply(["ok":true]);continue
+        }
+        guard message["type"]as?String=="snapshot",
               let snap=message["snapshot"]as?[String:Any],let phone=snap["phone"]as?String,phone.range(of:"^[0-9]{8,15}$",options:.regularExpression) != nil,
               let messages=snap["messages"]as?[[String:Any]],!messages.isEmpty,messages.count<=100,
               let observed=snap["observedAt"]as?String,let at=ISO8601DateFormatter.fractional.date(from:observed),abs(at.timeIntervalSinceNow)<90 else{throw NSError(domain:"binding",code:3)}

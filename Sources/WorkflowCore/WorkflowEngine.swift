@@ -212,6 +212,8 @@ public protocol VerifiedTransport {
                next.prospects[i].salesStageEventID == nil || next.prospects[i].salesStageEventID == next.prospects[i].databaseStageEventID {
                 if next.prospects[i].salesStage != stage {
                     next.prospects[i].salesStage = stage
+                    next.prospects[i].salesStageAutomatic = false
+                    next.prospects[i].salesStageSourceRevision = nil
                     next.prospects[i].salesStageReason = "Etiqueta leída desde XPortal"
                     next.prospects[i].salesStageEventID = nil; next.prospects[i].databaseStageEventID = nil
                     next.prospects[i].version += 1
@@ -265,17 +267,43 @@ public protocol VerifiedTransport {
             if value { w.prospects[i].taskState = "Cancelado por no contactar" }
         }
     }
-    public func classify(_ id: String, stage: SalesStage, reason: String) throws {
+    public func enrichObservedContacts() throws {
+        for p in workspace.prospects where !p.demo && p.verified && !p.contactSuppressed && p.sourceID != nil {
+            let facts=ContactFacts(p)
+            let name=GreetingPolicy.greeting(for:p.name)=="Hola!" ? facts.name : nil
+            let business=p.business.isEmpty ? facts.business : nil
+            guard name != nil || business != nil else{continue}
+            try commit(p.id,"Datos mínimos relevados desde mensajes recibidos") { w in
+                guard let i=w.prospects.firstIndex(where:{$0.id==p.id})else{return}
+                if let name{w.prospects[i].name=name}
+                if let business{w.prospects[i].business=business}
+                w.prospects[i].version+=1
+                for j in w.drafts.indices where w.drafts[j].prospectID==p.id{w.drafts[j].stale=true}
+            }
+        }
+    }
+    public func classify(_ id: String, stage: SalesStage, reason: String, automatic: Bool = false) throws {
         let note = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !note.isEmpty, note.count <= 2000 else { throw WorkflowError.blocked("Registrá el motivo y la evidencia del estado (hasta 2000 caracteres).") }
         let p = try prospect(id)
         if stage == .waiting {
             guard let date = p.nextFollowUp, date > Date(), p.notBefore == nil || date >= p.notBefore! else { throw WorkflowError.blocked("Programá un seguimiento futuro que respete la fecha acordada antes de marcar En espera.") }
         }
-        if p.salesStage == stage && p.salesStageReason == note { return }
+        if p.salesStage == stage && p.salesStageReason == note {
+            if p.salesStageAutomatic != automatic {
+                try commit(id,"Origen de clasificación actualizado; se conserva el evento existente") { w in
+                    guard let i=w.prospects.firstIndex(where:{$0.id==id})else{return}
+                    w.prospects[i].salesStageAutomatic=automatic
+                    w.prospects[i].salesStageSourceRevision=w.prospects[i].sourceRevision
+                }
+            }
+            return
+        }
         try commit(id, "Estado de Ventas: \(stage.title). \(note)") { w in
             guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { return }
             w.prospects[i].salesStage = stage
+            w.prospects[i].salesStageAutomatic = automatic
+            w.prospects[i].salesStageSourceRevision = w.prospects[i].sourceRevision
             w.prospects[i].salesStageReason = note
             w.prospects[i].salesStageUpdatedAt = Date()
             w.prospects[i].salesStageEventID = UUID()

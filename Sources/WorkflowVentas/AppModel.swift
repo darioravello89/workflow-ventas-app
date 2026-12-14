@@ -13,6 +13,7 @@ import WorkflowCore
     @Published var notifications = UserDefaults.standard.bool(forKey: "followUpNotifications")
     @Published var connectionStatus = "Ingresá a XPortal para conectar Ventas"
     @Published var lastVerified: Date?
+    @Published var readerStatus = "Lectura automática esperando WhatsApp"
     @Published var mobileStatus = "Sin conectar"
     @Published var connecting = false
     @Published var showConnection = false
@@ -23,6 +24,7 @@ import WorkflowCore
     @Published var databaseSaved = false
     @Published var databaseTagsAvailable = false
     @Published var sessionPersistenceNote = ""
+    private var databaseLinkCursor = 0
     private var databaseRestoreAllowed = true
     private(set) var databaseCredentials: DatabaseCredentials?
     let database = DirectSalesDatabase()
@@ -139,10 +141,26 @@ import WorkflowCore
         do {
             let page = try await database.prospectSnapshot(credentials)
             let rows = page.items; databaseTagsAvailable = page.tagsAvailable
-            for p in engine.workspace.prospects.filter({ !$0.demo && $0.verified && $0.sourceID != nil && $0.databaseProspectID == nil }).prefix(10) {
-                if let existing = try await database.uniqueExistingProspect(phone: p.phone, credentials: credentials) {
-                    try engine.linkDatabase(p.id, databaseID: existing.id, expectedPhone: p.phone, name: existing.name, business: existing.business)
-                }
+            try engine.enrichObservedContacts()
+            let candidates=engine.workspace.prospects.filter { !$0.demo && $0.verified && $0.sourceID != nil && $0.databaseProspectID == nil && !$0.contactSuppressed }
+            let offset=candidates.isEmpty ? 0 : databaseLinkCursor % candidates.count
+            let batch=Array((Array(candidates.dropFirst(offset))+Array(candidates.prefix(offset))).prefix(10))
+            databaseLinkCursor=offset+batch.count
+            var pendingIssues=0
+            var catalog: [DatabaseBusiness]?
+            for p in batch {
+                do {
+                    if let existing=try await database.uniqueExistingProspect(phone:p.phone,credentials:credentials) {
+                        try engine.linkDatabase(p.id,databaseID:existing.id,expectedPhone:p.phone,name:existing.name,business:existing.business)
+                    } else {
+                        let facts=ContactFacts(p)
+                        guard let name=facts.name,facts.business != nil else{continue}
+                        if catalog==nil{catalog=try await database.businesses(credentials)}
+                        guard let businessID=facts.businessID(in:catalog ?? [])else{continue}
+                        let id=try await database.register(name:name,phone:p.phone,businessID:businessID,credentials:credentials)
+                        try engine.linkDatabase(p.id,databaseID:id,expectedPhone:p.phone,name:name,business:facts.business ?? p.business)
+                    }
+                }catch{pendingIssues+=1}
             }
             try engine.importDatabaseProspects(rows)
             try engine.classifyObservedConversations()
@@ -150,11 +168,14 @@ import WorkflowCore
             // Persisted event IDs reconcile uncertain responses before another insert.
             for p in engine.workspace.prospects.filter({ page.tagsAvailable && !$0.demo && $0.databaseProspectID != nil && $0.salesStageEventID != nil && $0.salesStageEventID != $0.databaseStageEventID }).prefix(10) {
                 guard let id = p.databaseProspectID, let event = p.salesStageEventID, let stage = p.salesStage else { continue }
-                try await database.recordStage(databaseID: id, expectedPhone: p.phone, eventID: event, stage: stage, reason: p.salesStageReason ?? "", credentials: credentials)
-                try engine.confirmDatabaseStage(p.id, eventID: event)
+                do {
+                    try await database.recordStage(databaseID: id, expectedPhone: p.phone, eventID: event, stage: stage, reason: p.salesStageReason ?? "", credentials: credentials)
+                    try engine.confirmDatabaseStage(p.id, eventID: event)
+                }catch{pendingIssues+=1}
             }
             data = engine.workspace
             databaseStatus = "BD conectada · \(rows.count) fichas recientes" + (rows.count == 100 ? " · lectura parcial" : "")
+            if pendingIssues>0{databaseStatus += " / \(pendingIssues) fichas pendientes de revisar"}
             if !page.tagsAvailable { databaseStatus += " · etiquetas pendientes de habilitar" }
         } catch { databaseStatus = "BD pendiente: " + error.localizedDescription; data = engine.workspace }
     }
@@ -185,6 +206,11 @@ import WorkflowCore
     }
     func ingestBrowserInbox() {
         guard let storage,let engine else{return}
+        if let bytes=try? Data(contentsOf:storage.directory.appendingPathComponent("browser-reader-status.json")),
+           let status=try? JSONSerialization.jsonObject(with:bytes)as?[String:Any],let state=status["state"]as?String,
+           let at=status["at"]as?Double,Date().timeIntervalSince1970-at<45 {
+            readerStatus=state + " / " + String(status["observed"]as?Int ?? 0) + " chats detectados"
+        } else {readerStatus="Lectura automática esperando WhatsApp"}
         let folder=storage.directory.appendingPathComponent("browser-inbox")
         guard let urls=try? FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil) else{return}
         for url in urls.filter({$0.pathExtension=="json"}).prefix(100) {
@@ -197,7 +223,10 @@ import WorkflowCore
                 if lastVerified == nil || input.observedAt > lastVerified! { lastVerified = input.observedAt }
             } catch {continue}
         }
+        do {try engine.enrichObservedContacts();try engine.classifyObservedConversations();try engine.refreshUntouchedSuggestions()}
+        catch {self.error="No se pudo completar la clasificación local: " + error.localizedDescription}
         data=engine.workspace
+        if selected == nil || selected?.demo == true,let first=prospects.first{selectedID=first.id}
     }
     func run(_ action: (WorkflowEngine) throws -> Void) {
         guard let engine else { return }

@@ -18,7 +18,7 @@ struct MainView: View {
             HStack(spacing:14) {
                 VStack(alignment:.leading,spacing:5) {
                     Text(model.lastVerified.map {"Última lectura verificada · \(Cordoba.display($0))"} ?? "Sin lectura verificada").font(.system(size:15,weight:.medium))
-                    Text(model.connectionStatus).font(.system(size:14)).foregroundStyle(.secondary).lineLimit(2)
+                    Text(model.readerStatus).font(.system(size:15)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 Button("Aprobaciones") {model.section="Envíos e historial"}
@@ -132,15 +132,15 @@ struct ConversationView: View {
                 Divider()
                 DisclosureGroup("Conversación completa (\(prospect.messages.count))") {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Carga manual: \(Cordoba.display(prospect.syncedAt))").font(.system(size: 14)).foregroundStyle(.secondary)
-                        Text("Sin lectura en vivo. Revisá el canal original antes de aprobar.").font(.system(size: 14)).foregroundStyle(.orange)
+                        Text("Ultima lectura: \(Cordoba.display(prospect.syncedAt))").font(.system(size: 14)).foregroundStyle(.secondary)
+                        Text("El historial observado puede ser parcial. La aprobación usa la última lectura verificada.").font(.system(size: 14)).foregroundStyle(.orange)
                         ForEach(prospect.messages) { m in MessageBubble(message: m, name: prospect.name) }
                     }.padding(.top, 10)
                 }
                 DisclosureGroup("Ficha y contexto comercial") {
                     VStack(alignment: .leading, spacing: 14) {
                         InfoLine(title: "Identidad", value: "\(prospect.id)\n\(prospect.phone.isEmpty ? "Sin teléfono real" : prospect.phone)")
-                        Text(prospect.demo ? "Identidad ficticia" : (prospect.verified ? "Teléfono verificado por el operador" : "Identidad sin verificar")).font(.system(size: 14)).foregroundStyle(.secondary)
+                        Text(prospect.demo ? "Identidad ficticia" : (prospect.verified ? "Teléfono verificado" : "Identidad sin verificar")).font(.system(size: 14)).foregroundStyle(.secondary)
                         InfoLine(title: "Producto", value: prospect.product ?? "Por confirmar")
                         InfoLine(title: "Objeciones", value: prospect.objections)
                         InfoLine(title: "Compromisos", value: prospect.commitments)

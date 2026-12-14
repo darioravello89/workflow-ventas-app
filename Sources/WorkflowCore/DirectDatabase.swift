@@ -107,6 +107,19 @@ public struct DirectSalesDatabase {
         let output = try await runner.execute("SELECT JSON_OBJECT('id',ID_Rubro,'name',Nombre) FROM xsoft.t_mae_Rubro WHERE Nombre IS NOT NULL ORDER BY Nombre LIMIT 500;", credentials: credentials)
         return try rows(output, as: DatabaseBusiness.self)
     }
+    /// Link only an exact phone with one global match, owned by this salesperson.
+    public func uniqueExistingProspect(phone: String, credentials: DatabaseCredentials) async throws -> DatabaseProspect? {
+        guard WorkflowEngine.validPhone(phone) else { return nil }
+        let number = Self.literal(phone)
+        let sql = """
+        SELECT JSON_OBJECT('id',p.ID_Prospecto,'name',COALESCE(p.Nombre_Contacto,''),'phone',REGEXP_REPLACE(p.Telefono,'[^0-9]',''),'business',COALESCE(r.Nombre,''),'stage',COALESCE(e.Nombre,''))
+        FROM xsoft.t_emp_Prospecto p LEFT JOIN xsoft.t_mae_Rubro r ON r.ID_Rubro=p.ID_Rubro
+        LEFT JOIN xsoft.t_emp_ProspectoEstado e ON e.ID_ProspectoEstado=p.ID_ProspectoEstado
+        WHERE p.ID_Usuario=405 AND p.Activo=1 AND REGEXP_REPLACE(COALESCE(p.Telefono,''),'[^0-9]','')=\(number)
+        AND (SELECT COUNT(*) FROM xsoft.t_emp_Prospecto WHERE REGEXP_REPLACE(COALESCE(Telefono,''),'[^0-9]','')=\(number))=1 LIMIT 1;
+        """
+        return try rows(await runner.execute(sql, credentials: credentials), as: DatabaseProspect.self).first
+    }
     public func prospects(_ credentials: DatabaseCredentials) async throws -> [DatabaseProspect] {
         try await prospectSnapshot(credentials).items
     }

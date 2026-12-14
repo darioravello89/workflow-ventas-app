@@ -4,7 +4,7 @@ test('extension requests only WhatsApp reading, native messaging and local stora
  assert.deepEqual(manifest.permissions,['nativeMessaging','storage']);assert.deepEqual(manifest.host_permissions,['https://web.whatsapp.com/*']);
  assert(!manifest.permissions.includes('cookies'));assert(!manifest.permissions.includes('debugger'));
 });
-test('content adapter cannot click, type, fetch cookies or execute remote content',()=>{
+test('capture module does not manipulate chat UI, read cookies or execute remote content',()=>{
  const code=fs.readFileSync('BrowserExtension/capture.js','utf8');
  for(const forbidden of ['.click(','.dispatchEvent(','.value =','document.cookie','fetch(','eval(','new Function'])assert(!code.includes(forbidden),forbidden);
 });
@@ -23,7 +23,7 @@ async function captureFixture({title='+54 9 11 5555-0000',contact=true,jid=null,
  const sent=[];
  const nodes=directions.map((direction,i)=>({
   getAttribute:()=>jid?`${direction==='in'?'false':'true'}_${jid}@c.us_${i}`:`OPAQUE${i}`,
-  querySelector:selector=>selector==='[data-pre-plain-text]'?{getAttribute:()=> '[10:12, 14/12/2026]'}:selector.includes('tail-in')?direction==='in'?{}:null:selector.includes('tail-out')?direction==='out'?{}:null:null,
+  querySelector:selector=>selector==='[data-pre-plain-text]'?{getAttribute:()=> direction==='phone-in'?'[10:12, 14/12/2026] +54 9 11 5555-0000: ':'[10:12, 14/12/2026]'}:selector.includes('tail-in')?direction==='in'?{}:null:selector.includes('tail-out')?direction==='out'?{}:null:selector.includes('msg-meta')&&direction==='status-out'?{getAttribute:()=> ' Leído '}:null,
   querySelectorAll:()=>[{textContent:`message ${i}`}]
  }));
  const header={querySelector:selector=>selector.includes('chat-title')?{textContent:title}:contact?{}:null};
@@ -42,4 +42,8 @@ test('opaque IDs with a contact name or group header are not assigned a guessed 
 test('conflicting identity and unknown message direction are excluded',async()=>{
  assert.equal((await captureFixture({jid:'5491199990000'})).length,0);
  assert.equal((await captureFixture({directions:['unknown']})).length,0);
+});
+test('consecutive messages use exact contact phone or visible outgoing status',async()=>{
+ const sent=await captureFixture({directions:['in','phone-in','out','status-out','unknown']});
+ assert.equal(sent.length,1);assert.deepEqual(Array.from(sent[0].snapshot.messages,m=>m.incoming),[true,true,false,false]);
 });

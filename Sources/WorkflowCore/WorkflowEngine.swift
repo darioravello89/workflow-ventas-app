@@ -228,6 +228,20 @@ public protocol VerifiedTransport {
     public func linkDatabase(_ id: String, databaseID: Int, expectedPhone: String, name: String, business: String) throws {
         guard databaseID > 0 else { throw WorkflowError.blocked("Identificador de prospecto inválido.") }
         try commit(id, "Registro de prospecto verificado en BD: \(databaseID)") { w in
+            // An untouched CRM placeholder is the same exact verified database ID,
+            // not a second conversation. Never absorb a record with local activity.
+            let placeholders = w.prospects.filter { $0.id != id && $0.databaseProspectID == databaseID }
+            for placeholder in placeholders {
+                guard placeholder.id == "db:\(databaseID)", placeholder.phone == expectedPhone,
+                      placeholder.messages.isEmpty, placeholder.sourceID == nil,
+                      placeholder.salesStageEventID == nil, !placeholder.contactSuppressed,
+                      placeholder.nextFollowUp == nil,
+                      !w.drafts.contains(where: { $0.prospectID == placeholder.id }),
+                      !w.operations.contains(where: { $0.review.prospectID == placeholder.id }) else {
+                    throw WorkflowError.blocked("La ficha ya tiene actividad local. Revisá el vínculo antes de unirla.")
+                }
+            }
+            w.prospects.removeAll { placeholders.map(\.id).contains($0.id) }
             guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { throw WorkflowError.blocked("Prospecto no encontrado.") }
             guard w.prospects[i].phone == expectedPhone, w.prospects[i].verified, !w.prospects[i].demo else { throw WorkflowError.blocked("La identidad cambió mientras se registraba la ficha. Consultá el resultado en XPortal antes de vincularla.") }
             guard !w.prospects.contains(where: { $0.id != id && $0.databaseProspectID == databaseID }) else { throw WorkflowError.blocked("La ficha ya está vinculada a otro contacto. Revisá la identidad.") }

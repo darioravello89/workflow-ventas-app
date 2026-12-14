@@ -139,7 +139,14 @@ import WorkflowCore
         do {
             let page = try await database.prospectSnapshot(credentials)
             let rows = page.items; databaseTagsAvailable = page.tagsAvailable
+            for p in engine.workspace.prospects.filter({ !$0.demo && $0.verified && $0.sourceID != nil && $0.databaseProspectID == nil }).prefix(10) {
+                if let existing = try await database.uniqueExistingProspect(phone: p.phone, credentials: credentials) {
+                    try engine.linkDatabase(p.id, databaseID: existing.id, expectedPhone: p.phone, name: existing.name, business: existing.business)
+                }
+            }
             try engine.importDatabaseProspects(rows)
+            try engine.classifyObservedConversations()
+            try engine.refreshUntouchedSuggestions()
             // Persisted event IDs reconcile uncertain responses before another insert.
             for p in engine.workspace.prospects.filter({ page.tagsAvailable && !$0.demo && $0.databaseProspectID != nil && $0.salesStageEventID != nil && $0.salesStageEventID != $0.databaseStageEventID }).prefix(10) {
                 guard let id = p.databaseProspectID, let event = p.salesStageEventID, let stage = p.salesStage else { continue }

@@ -32,10 +32,15 @@
       if(/^(true|false)_/.test(id))incoming=id.startsWith('false_');
       else {
         const tailIn=!!el.querySelector('[data-testid="tail-in"], [data-icon="tail-in"]');
-        const tailOut=!!el.querySelector('[data-testid="tail-out"], [data-icon="tail-out"]');
+        const tailOut=!!el.querySelector('[data-testid="tail-out"], [data-icon="tail-out"], [data-icon="wds-ic-sent"], [data-icon="wds-ic-delivered"], [data-icon="wds-ic-read"], [data-icon="msg-check"], [data-icon="msg-dblcheck"]');
+        const sender=/^\[[^\]]+\]\s*(.+):\s*$/.exec(label||'')?.[1]?.trim()||'';
+        const fromContact=/^\+[0-9 ()-]+$/.test(sender) && sender.replace(/[^0-9]/g,'')===phone;
+        const status=el.querySelector('[data-testid="msg-meta"] [aria-label]')?.getAttribute('aria-label')?.trim()||'';
+        const outgoingStatus=/^(Leído|Entregado|Enviado|Read|Delivered|Sent)$/i.test(status);
         // Never treat an unknown direction as an incoming customer message.
-        if(tailIn===tailOut)continue;
-        incoming=tailIn;
+        const explicitIn=tailIn||fromContact, explicitOut=tailOut||outgoingStatus;
+        if(explicitIn===explicitOut)continue;
+        incoming=explicitIn;
       }
       const text=[...el.querySelectorAll('.selectable-text')].map(e=>e.textContent||'').join('\n').slice(0,10000);
       if(text)messages.push({id,text,incoming,date});

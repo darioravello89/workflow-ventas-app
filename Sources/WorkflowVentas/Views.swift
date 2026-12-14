@@ -222,7 +222,7 @@ struct DraftView: View {
                             Button("Cambiar enfoque") { assistanceKind = "Cambiar enfoque" }
                             Button("Pedir una skill") { assistanceKind = "Solicitar skill" }
                         }
-                        if d.stale { Button("Regenerar respuesta") { model.run { try $0.regenerate(prospect.id) } } }
+                        if d.stale { Button("Actualizar respuesta") { model.run { try $0.regenerate(prospect.id) } } }
                     } else if let op = model.currentOperation, op.review.draftID == d.id { OperationView(operation: op) }
                     if [.sent, .discarded, .failed].contains(d.state) { Button("Preparar otra respuesta") { model.run { try $0.regenerate(prospect.id) } } }
                     DisclosureGroup("Material (\(d.attachments.count) archivos · \(d.sources.count) enlaces)") {

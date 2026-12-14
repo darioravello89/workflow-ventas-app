@@ -2,6 +2,15 @@ import XCTest
 @testable import WorkflowCore
 
 final class DirectDatabaseIntegrationTests: XCTestCase {
+    func testExactUniqueExistingMatchAndAmbiguity() async throws {
+        let c = try await fixture(), db = DirectSalesDatabase()
+        let id = try await db.register(name: "Ana", phone: "5491155550199", businessID: 1, credentials: c)
+        let match = try await db.uniqueExistingProspect(phone: "5491155550199", credentials: c)
+        XCTAssertEqual(match?.id, id)
+        let duplicate = try await db.uniqueExistingProspect(phone: "5491155558888", credentials: c)
+        let otherSeller = try await db.uniqueExistingProspect(phone: "5491155559999", credentials: c)
+        XCTAssertNil(duplicate); XCTAssertNil(otherSeller)
+    }
     private func fixture() async throws -> DatabaseCredentials {
         let env = ProcessInfo.processInfo.environment
         guard let path = env["WORKFLOW_TEST_DB_ROOT"], let port = Int(env["WORKFLOW_TEST_DB_PORT"] ?? "") else { throw XCTSkip("Ejecutar scripts/test-direct-database.py para la BD descartable.") }

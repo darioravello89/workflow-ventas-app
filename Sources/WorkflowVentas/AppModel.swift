@@ -17,24 +17,47 @@ import WorkflowCore
     @Published var connecting = false
     @Published var showConnection = false
     @Published var remoteBusy = false
+    @Published var databaseStatus = "BD sin conectar"
+    @Published var databaseConfigured = false
+    @Published var databaseBusy = false
+    @Published var databaseSaved = false
+    @Published var databaseTagsAvailable = false
+    @Published var sessionPersistenceNote = ""
+    private var databaseRestoreAllowed = true
+    private(set) var databaseCredentials: DatabaseCredentials?
+    let database = DirectSalesDatabase()
     let api: SalesAPI
     private var syncTask: Task<Void,Never>?
     private var syncing = false
     let storage: FileStorage?
     let engine: WorkflowEngine?
     init() {
-        let saved = try? KeychainVault.read(service: "sales-session")
-        let tokens = saved.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(SalesTokens.self, from: $0) }
-        api = SalesAPI(tokens: tokens)
+        api = SalesAPI()
         do {
             let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Workflow Ventas")
             let store = try FileStorage(directory: directory)
             let core = try WorkflowEngine(storage: store, seed: true)
             storage = store; engine = core; data = core.workspace; selectedID = data.prospects.first?.id
         } catch { storage = nil; engine = nil; self.error = error.localizedDescription }
-        api.onTokens = { tokens in
-            if let tokens { let bytes=try JSONEncoder().encode(tokens);try KeychainVault.save(String(decoding:bytes,as:UTF8.self), service:"sales-session") }
-            else {try KeychainVault.remove(service:"sales-session")}
+        api.onTokens = { [weak self] tokens in
+            do {
+                if let tokens { let bytes=try JSONEncoder().encode(tokens);try KeychainVault.save(String(decoding:bytes,as:UTF8.self), service:"sales-session") }
+                else { try KeychainVault.remove(service:"sales-session") }
+                UserDefaults.standard.set(tokens == nil, forKey: "salesSessionRestoreDisabled")
+                self?.sessionPersistenceNote = ""
+            } catch { UserDefaults.standard.set(true, forKey: "salesSessionRestoreDisabled"); self?.sessionPersistenceNote = tokens == nil ? "Sesión cerrada. No se pudo eliminar la copia del Llavero; su recuperación automática quedó desactivada." : "Sesión activa solo mientras la app esté abierta. El Llavero no permitió guardar el cambio." }
+        }
+        // Never block SwiftUI startup or ask for the Mac password automatically.
+        Task { [weak self] in
+            let restored = await Task.detached { () -> (SalesTokens?, DatabaseCredentials?) in
+                let session = (try? KeychainVault.read(service: "sales-session")).flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(SalesTokens.self, from: $0) }
+                let database = (try? KeychainVault.read(service: "sales-database")).flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(DatabaseCredentials.self, from: $0) }
+                return (session, database)
+            }.value
+            if !UserDefaults.standard.bool(forKey: "salesSessionRestoreDisabled"), let tokens = restored.0 { self?.api.restoreSession(tokens) }
+            if self?.databaseRestoreAllowed == true, !UserDefaults.standard.bool(forKey: "salesDatabaseRestoreDisabled"), let credentials = restored.1 {
+                self?.databaseCredentials = credentials; self?.databaseConfigured = true; self?.databaseSaved = true
+            }
         }
         syncTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -57,7 +80,8 @@ import WorkflowCore
         syncing=true;defer{syncing=false}
         // Browser bridge is independent of network login.
         ingestBrowserInbox()
-        guard api.signedIn else {connectionStatus="Conectá XPortal para activar la lectura";return}
+        if databaseConfigured { await syncDatabase() }
+        guard api.signedIn else {connectionStatus=databaseConfigured ? databaseStatus : "WhatsApp local activo · XPortal sin conectar";return}
         do {
             var page=1
             var unverified=0
@@ -81,7 +105,60 @@ import WorkflowCore
             }
             data=engine.workspace
             mobileStatus=(data.remoteReviews ?? []).contains(where:{$0.state=="pending"}) ? "Hay revisiones pendientes en el celular" : "Bandeja actualizada"
-        } catch {connectionStatus=error.localizedDescription}
+        } catch {connectionStatus=databaseConfigured ? databaseStatus + " · aprobación móvil pendiente" : error.localizedDescription}
+    }
+    func connectDatabase(_ credentials: DatabaseCredentials) async throws {
+        guard !databaseBusy else { throw WorkflowError.blocked("La BD está ocupada. Esperá a que termine la operación actual.") }
+        databaseBusy = true; defer { databaseBusy = false }
+        databaseRestoreAllowed = false
+        try await database.test(credentials)
+        _ = try await database.businesses(credentials)
+        let page = try await database.prospectSnapshot(credentials)
+        let rows = page.items; databaseTagsAvailable = page.tagsAvailable
+        do {
+            try KeychainVault.save(String(decoding: JSONEncoder().encode(credentials), as: UTF8.self), service: "sales-database")
+            databaseSaved = true
+        } catch { databaseSaved = false }
+        UserDefaults.standard.set(!databaseSaved, forKey: "salesDatabaseRestoreDisabled")
+        databaseCredentials = credentials; databaseConfigured = true
+        try engine?.importDatabaseProspects(rows); data = engine?.workspace ?? data
+        databaseStatus = "BD conectada · \(rows.count) fichas recientes de vendedor"
+        if !page.tagsAvailable { databaseStatus += " · etiquetas pendientes de habilitar" }
+        connectionStatus = databaseStatus
+    }
+    func disconnectDatabase() throws {
+        guard !databaseBusy else { throw WorkflowError.blocked("Esperá a que termine la operación de BD.") }
+        databaseRestoreAllowed = false
+        UserDefaults.standard.set(true, forKey: "salesDatabaseRestoreDisabled")
+        databaseCredentials = nil; databaseConfigured = false; databaseSaved = false; databaseStatus = "BD sin conectar"
+        try KeychainVault.remove(service: "sales-database")
+    }
+    func syncDatabase() async {
+        guard !databaseBusy, let credentials = databaseCredentials, let engine else { return }
+        databaseBusy = true; defer { databaseBusy = false }
+        do {
+            let page = try await database.prospectSnapshot(credentials)
+            let rows = page.items; databaseTagsAvailable = page.tagsAvailable
+            try engine.importDatabaseProspects(rows)
+            // Persisted event IDs reconcile uncertain responses before another insert.
+            for p in engine.workspace.prospects.filter({ page.tagsAvailable && !$0.demo && $0.databaseProspectID != nil && $0.salesStageEventID != nil && $0.salesStageEventID != $0.databaseStageEventID }).prefix(10) {
+                guard let id = p.databaseProspectID, let event = p.salesStageEventID, let stage = p.salesStage else { continue }
+                try await database.recordStage(databaseID: id, expectedPhone: p.phone, eventID: event, stage: stage, reason: p.salesStageReason ?? "", credentials: credentials)
+                try engine.confirmDatabaseStage(p.id, eventID: event)
+            }
+            data = engine.workspace
+            databaseStatus = "BD conectada · \(rows.count) fichas recientes" + (rows.count == 100 ? " · lectura parcial" : "")
+            if !page.tagsAvailable { databaseStatus += " · etiquetas pendientes de habilitar" }
+        } catch { databaseStatus = "BD pendiente: " + error.localizedDescription; data = engine.workspace }
+    }
+    func registerDatabase(_ p: Prospect, name: String, business: DatabaseBusiness) async throws {
+        guard !databaseBusy, let credentials = databaseCredentials, let engine else { throw WorkflowError.blocked("Conectá la BD y esperá a que termine la sincronización.") }
+        guard p.verified, !p.demo else { throw WorkflowError.blocked("Verificá el teléfono real antes de registrar el prospecto.") }
+        databaseBusy = true; defer { databaseBusy = false }
+        let id = try await database.register(name: name, phone: p.phone, businessID: business.id, credentials: credentials)
+        try engine.linkDatabase(p.id, databaseID: id, expectedPhone: p.phone, name: name, business: business.name)
+        data = engine.workspace
+        databaseStatus = "Prospecto #\(id) registrado y verificado en la BD"
     }
     func publishCurrentReview() async {
         guard !remoteBusy,let engine,let draft=currentDraft else{return}
@@ -110,6 +187,7 @@ import WorkflowCore
                 let input=try SalesAPI.decoder().decode(InputConversation.self,from:bytes)
                 guard input.channel == .whatsapp,input.account=="Ventas" else{continue}
                 try engine.synchronize(input)
+                if lastVerified == nil || input.observedAt > lastVerified! { lastVerified = input.observedAt }
             } catch {continue}
         }
         data=engine.workspace
@@ -121,17 +199,23 @@ import WorkflowCore
     var selected: Prospect? { data.prospects.first { $0.id == selectedID && (!$0.demo || showDemo) } }
     var currentDraft: Draft? { data.drafts.last { $0.prospectID == selectedID } }
     var currentOperation: SendOperation? { data.operations.last { $0.review.prospectID == selectedID } }
+    func stageFilterLabel(_ stage: SalesStage) -> String {
+        let count = data.prospects.filter { $0.salesStage == stage && (!$0.demo || showDemo) }.count
+        return "\(stage.title) (\(count))"
+    }
     var prospects: [Prospect] {
         data.prospects.filter { p in
             let d = data.drafts.last { $0.prospectID == p.id }
-            let matches = search.isEmpty || "\(p.name) \(p.phone) \(p.id) \(p.business)".localizedCaseInsensitiveContains(search)
+            let matches = search.isEmpty || "\(p.name) \(p.phone) \(p.id) \(p.business) \(p.salesStage?.title ?? "")".localizedCaseInsensitiveContains(search)
             let include: Bool
-            switch section {
-            case "Por revisar": include = d?.state == .draft || d?.state == .awaitingManual || d?.state == .uncertain
-            case "Sin responder": include = p.messages.last?.incoming == true && !p.doNotContact
-            case "Seguimientos": include = !p.doNotContact && p.taskState == "Pendiente" && p.nextFollowUp.map { $0 < Cordoba.calendar.startOfDay(for: Date()).addingTimeInterval(86400) } == true
+            if section.hasPrefix("Estado:") {
+                include = p.salesStage?.rawValue == String(section.dropFirst(7))
+            } else { switch section {
+            case "Por revisar": include = !p.contactSuppressed && (d?.state == .draft || d?.state == .awaitingManual || d?.state == .uncertain)
+            case "Sin responder": include = p.messages.last?.incoming == true && !p.contactSuppressed
+            case "Seguimientos": include = !p.contactSuppressed && p.taskState == "Pendiente" && p.nextFollowUp.map { $0 < Cordoba.calendar.startOfDay(for: Date()).addingTimeInterval(86400) } == true
             default: include = true
-            }
+            } }
             return include && matches && (!p.demo || showDemo)
         }
     }
@@ -157,7 +241,7 @@ import WorkflowCore
     func refreshNotifications() {
         guard notifications else { return }
         let center = UNUserNotificationCenter.current(); center.removeAllPendingNotificationRequests()
-        for p in data.prospects where !p.doNotContact && p.taskState == "Pendiente" {
+        for p in data.prospects where !p.contactSuppressed && p.taskState == "Pendiente" {
             guard let date = p.nextFollowUp, date > Date() else { continue }
             let content = UNMutableNotificationContent(); content.title = "Workflow Ventas"; content.body = "Tenés un seguimiento para revisar. Abrí la bandeja."; content.sound = .default
             var dc = Cordoba.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date); dc.timeZone = Cordoba.calendar.timeZone

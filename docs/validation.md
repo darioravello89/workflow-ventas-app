@@ -91,3 +91,13 @@ Estos límites se muestran también en Integraciones y en el README. La versión
 ## Corrección del icono del Dock (0.3.1)
 
 El archivo ICNS instalado se convirtió a PNG y se inspeccionó: contiene el isotipo de XSoft. El acceso anclado del Dock apunta a la app instalada correcta. Se fijó applicationIconImage explícitamente al iniciar desde launchd, se incluyó el nombre completo XSoft.icns en Info.plist y el instalador registra únicamente este bundle en LaunchServices. Release compilado, firma verificada y app reinstalada; no se reinició el Dock ni se borraron sus preferencias.
+
+## 0.4.1 · 14/12/2026
+
+- Suite completa: 48 pruebas Swift aprobadas, incluidas 4 de integración real en MariaDB descartable, TLS con CA temporal y GRANT por columna de la plantilla de vendedor.
+- Probados alta concurrente/repetida, coincidencias ambiguas/ajenas, identidad cambiada, registro idempotente de estados, cancelación de seguimiento y denegación de claves fiscales y DELETE.
+- Estados Bloqueado/Obsoleto preservados tras reinicio y cambio de clasificación; no se reactiva el contacto sin acción explícita. Persistencia fallida no publica cambios parciales.
+- Sin pruebas de escritura en producción. La conexión real queda pendiente de que la usuaria complete su contraseña en la app y supere la comprobación de servidor/TLS/permisos.
+
+- Arranque verificado por UI tras mover la lectura del Llavero fuera de la inicialización de la ventana y usar LAContext sin interacción. La conexión puede mantenerse solo en memoria si el Llavero no permite persistirla.
+- Etiquetas reales en BD descartable: reemplazo de estado preservando la etiqueta ajena Mayorista, y rechazo del reintento de un estado anterior. Los saludos numéricos se corrigen en borradores y se bloquean en aprobaciones antiguas.

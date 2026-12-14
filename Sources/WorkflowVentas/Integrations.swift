@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Security
+import LocalAuthentication
 import WorkflowCore
 
 /// Reads only profile display-name metadata. Never opens cookie/password databases.
@@ -44,8 +45,9 @@ struct XPortalAdapter {
     // The operator selects stable ID and verifies vendedor in the portal UI.
 }
 enum KeychainVault {
+    private static func context() -> LAContext { let context = LAContext(); context.interactionNotAllowed = true; return context }
     static func read(service: String) throws -> String? {
-        let key:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.xsoft.workflow-ventas",kSecAttrAccount as String:service,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        let key:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.xsoft.workflow-ventas",kSecAttrAccount as String:service,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne,kSecUseAuthenticationContext as String:context()]
         var result:CFTypeRef?
         let status=SecItemCopyMatching(key as CFDictionary,&result)
         if status==errSecItemNotFound{return nil}
@@ -53,12 +55,12 @@ enum KeychainVault {
         return String(data:data,encoding:.utf8)
     }
     static func remove(service:String) throws {
-        let key:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.xsoft.workflow-ventas",kSecAttrAccount as String:service]
+        let key:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.xsoft.workflow-ventas",kSecAttrAccount as String:service,kSecUseAuthenticationContext as String:context()]
         let status=SecItemDelete(key as CFDictionary)
         guard status==errSecSuccess || status==errSecItemNotFound else{throw WorkflowError.blocked("No se pudo cerrar la sesión guardada.")}
     }
     static func save(_ value: String, service: String) throws {
-        let key: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.xsoft.workflow-ventas", kSecAttrAccount as String: service]
+        let key: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.xsoft.workflow-ventas", kSecAttrAccount as String: service, kSecUseAuthenticationContext as String: context()]
         let data: [String: Any] = [kSecValueData as String: Data(value.utf8)]
         let status = SecItemUpdate(key as CFDictionary, data as CFDictionary)
         if status == errSecItemNotFound {

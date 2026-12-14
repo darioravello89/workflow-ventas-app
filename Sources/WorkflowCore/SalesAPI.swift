@@ -22,19 +22,26 @@ private final class NoRedirects:NSObject,URLSessionTaskDelegate {
     private var tokens:SalesTokens?
     private var refreshTask:Task<SalesTokens,Error>?
     private var sessionGeneration=UUID()
+    private var sessionRestoreAllowed = true
     public var onTokens:((SalesTokens?)throws->Void)?
     public var signedIn:Bool {tokens != nil}
+    public func restoreSession(_ saved: SalesTokens) {
+        guard sessionRestoreAllowed, tokens == nil else { return }
+        tokens = saved; sessionRestoreAllowed = false
+    }
     public init(tokens:SalesTokens?=nil) {
         self.tokens=tokens
         let config=URLSessionConfiguration.ephemeral;config.httpCookieStorage=nil;config.urlCache=nil;config.timeoutIntervalForRequest=20
         session=URLSession(configuration:config,delegate:redirectGuard,delegateQueue:nil)
     }
     public func login(username:String,password:String) async throws {
+        sessionRestoreAllowed = false
         let pair:SalesTokens=try await raw("auth/login",method:"POST",body:JSONSerialization.data(withJSONObject:["username":username,"password":password,"remember":true]),authenticated:false)
         guard !pair.accessToken.isEmpty,!pair.refreshToken.isEmpty else {throw APIProblem(status:502,message:"Sesión incompleta.")}
         try onTokens?(pair);tokens=pair
     }
     public func logout() async throws {
+        sessionRestoreAllowed = false
         struct Empty:Decodable {}
         let access=tokens?.accessToken
         sessionGeneration=UUID();refreshTask?.cancel();refreshTask=nil;tokens=nil;try onTokens?(nil)

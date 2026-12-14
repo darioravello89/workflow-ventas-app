@@ -21,6 +21,15 @@ public protocol VerifiedTransport {
         if seed && workspace.prospects.isEmpty { workspace = DraftGenerator.demoWorkspace(); try storage.save(workspace) }
         // An interrupted side effect cannot safely be retried on startup.
         var recovered = workspace
+        for i in recovered.drafts.indices where GreetingPolicy.containsPhoneGreeting(recovered.drafts[i].text) {
+            if recovered.drafts[i].state == .draft {
+                recovered.drafts[i].text = GreetingPolicy.sanitize(recovered.drafts[i].text)
+                recovered.drafts[i].revision += 1
+            } else {
+                // Approved snapshots and send history remain immutable; they cannot be copied again.
+                recovered.drafts[i].stale = true
+            }
+        }
         for i in recovered.operations.indices where [.sending, .approved].contains(recovered.operations[i].state) {
             recovered.operations[i].state = .uncertain
             recovered.operations[i].evidence = "Reinicio durante una operación. Conciliá el resultado en el canal original."
@@ -128,7 +137,7 @@ public protocol VerifiedTransport {
         guard !locked(id) else { throw WorkflowError.blocked("La revisión ya tiene una operación. Conciliá su resultado; no se puede modificar ni reenviar.") }
         try commit(id.uuidString, "Borrador editado; aprobación invalidada") { w in
             guard let i = w.drafts.firstIndex(where: { $0.id == id }) else { throw WorkflowError.blocked("Borrador no encontrado.") }
-            if let text { w.drafts[i].text = text }
+            if let text { w.drafts[i].text = GreetingPolicy.sanitize(text) }
             if let attachments { w.drafts[i].attachments = attachments }
             if let sources { w.drafts[i].sources = sources }
             w.drafts[i].revision += 1; w.drafts[i].state = .draft
@@ -142,7 +151,7 @@ public protocol VerifiedTransport {
             let request = AssistanceRequest(prospectID: w.drafts[i].prospectID, draftID: draftID, kind: kind, instruction: instruction)
             w.assistanceRequests = (w.assistanceRequests ?? []) + [request]
             if kind == "Cambiar enfoque" {
-                if let editedText { w.drafts[i].text = editedText }
+                if let editedText { w.drafts[i].text = GreetingPolicy.sanitize(editedText) }
                 w.drafts[i].objective = instruction
                 w.drafts[i].revision += 1
             }
@@ -183,16 +192,91 @@ public protocol VerifiedTransport {
             for j in w.drafts.indices where w.drafts[j].prospectID == id { w.drafts[j].stale = true }
         }
     }
+    public func importDatabaseProspects(_ rows: [DatabaseProspect]) throws {
+        var next = workspace
+        for row in rows where row.id > 0 {
+            let phone = row.phone.filter { $0.isASCII && $0.isNumber }
+            guard Self.validPhone(phone) else { continue }
+            let matching = next.prospects.indices.filter { !next.prospects[$0].demo && next.prospects[$0].phone == phone }
+            if let i = next.prospects.firstIndex(where: { $0.databaseProspectID == row.id }) {
+                // Conversation and local decisions are authoritative here. Never overwrite them with a CRM list.
+                if next.prospects[i].phone == phone { next.prospects[i].commercialState = row.stage }
+            } else if matching.isEmpty {
+                var p = Prospect(id: "db:\(row.id)", name: row.name.isEmpty ? row.phone : row.name, phone: phone, verified: false, channel: .xportal, business: row.business, need: "Revisar ficha e historial de XPortal antes de contactar", messages: [])
+                p.databaseProspectID = row.id; p.commercialState = row.stage
+                next.prospects.append(p)
+            }
+            if let i = next.prospects.firstIndex(where: { $0.databaseProspectID == row.id && $0.phone == phone }),
+               let tag = row.workflowTag,
+               let stage = SalesStage.allCases.first(where: { $0.title.compare(tag, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }),
+               next.prospects[i].salesStageEventID == nil || next.prospects[i].salesStageEventID == next.prospects[i].databaseStageEventID {
+                if next.prospects[i].salesStage != stage {
+                    next.prospects[i].salesStage = stage
+                    next.prospects[i].salesStageReason = "Etiqueta leída desde XPortal"
+                    next.prospects[i].salesStageEventID = nil; next.prospects[i].databaseStageEventID = nil
+                    next.prospects[i].version += 1
+                    for j in next.drafts.indices where next.drafts[j].prospectID == next.prospects[i].id { next.drafts[j].stale = true }
+                }
+                if stage.suppressesContact {
+                    next.prospects[i].doNotContact = true; next.prospects[i].nextFollowUp = nil
+                    next.prospects[i].taskState = "Cancelado por \(stage.title.lowercased())"
+                }
+            }
+        }
+        if next != workspace { try storage.save(next); workspace = next }
+    }
+    public func linkDatabase(_ id: String, databaseID: Int, expectedPhone: String, name: String, business: String) throws {
+        guard databaseID > 0 else { throw WorkflowError.blocked("Identificador de prospecto inválido.") }
+        try commit(id, "Registro de prospecto verificado en BD: \(databaseID)") { w in
+            guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { throw WorkflowError.blocked("Prospecto no encontrado.") }
+            guard w.prospects[i].phone == expectedPhone, w.prospects[i].verified, !w.prospects[i].demo else { throw WorkflowError.blocked("La identidad cambió mientras se registraba la ficha. Consultá el resultado en XPortal antes de vincularla.") }
+            guard !w.prospects.contains(where: { $0.id != id && $0.databaseProspectID == databaseID }) else { throw WorkflowError.blocked("La ficha ya está vinculada a otro contacto. Revisá la identidad.") }
+            w.prospects[i].databaseProspectID = databaseID
+            w.prospects[i].name = name; w.prospects[i].business = business; w.prospects[i].version += 1
+            for j in w.drafts.indices where w.drafts[j].prospectID == id { w.drafts[j].stale = true }
+        }
+    }
+    public func confirmDatabaseStage(_ id: String, eventID: UUID) throws {
+        try commit(id, "Clasificación registrada y verificada en el historial de XPortal") { w in
+            guard let i = w.prospects.firstIndex(where: { $0.id == id }), w.prospects[i].salesStageEventID == eventID else { return }
+            w.prospects[i].databaseStageEventID = eventID
+        }
+    }
     public func setDoNotContact(_ id: String, value: Bool) throws {
+        let current = try prospect(id)
+        guard value || current.salesStage?.suppressesContact != true else { throw WorkflowError.blocked("Corregí primero el estado Bloqueado u Obsoleto con evidencia nueva.") }
         try commit(id, value ? "No contactar registrado" : "No contactar levantado por operador") { w in
             guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { return }
             w.prospects[i].doNotContact = value
             if value { w.prospects[i].taskState = "Cancelado por no contactar" }
         }
     }
+    public func classify(_ id: String, stage: SalesStage, reason: String) throws {
+        let note = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !note.isEmpty, note.count <= 2000 else { throw WorkflowError.blocked("Registrá el motivo y la evidencia del estado (hasta 2000 caracteres).") }
+        let p = try prospect(id)
+        if stage == .waiting {
+            guard let date = p.nextFollowUp, date > Date(), p.notBefore == nil || date >= p.notBefore! else { throw WorkflowError.blocked("Programá un seguimiento futuro que respete la fecha acordada antes de marcar En espera.") }
+        }
+        if p.salesStage == stage && p.salesStageReason == note { return }
+        try commit(id, "Estado de Ventas: \(stage.title). \(note)") { w in
+            guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { return }
+            w.prospects[i].salesStage = stage
+            w.prospects[i].salesStageReason = note
+            w.prospects[i].salesStageUpdatedAt = Date()
+            w.prospects[i].salesStageEventID = UUID()
+            w.prospects[i].version += 1
+            if stage.suppressesContact {
+                w.prospects[i].doNotContact = true
+                w.prospects[i].nextFollowUp = nil
+                w.prospects[i].taskState = "Cancelado por \(stage.title.lowercased())"
+            }
+            for j in w.drafts.indices where w.drafts[j].prospectID == id { w.drafts[j].stale = true }
+        }
+    }
     public func schedule(_ id: String, date: Date, note: String) throws {
         let p = try prospect(id)
-        guard !p.doNotContact, p.notBefore == nil || date >= p.notBefore! else { throw WorkflowError.blocked("Respetá no contactar y la fecha acordada.") }
+        guard !p.contactSuppressed, p.notBefore == nil || date >= p.notBefore! else { throw WorkflowError.blocked("Respetá no contactar y la fecha acordada.") }
         try commit(id, "Seguimiento guardado localmente; no genera un envío") { w in
             guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { return }
             w.prospects[i].nextFollowUp = date; w.prospects[i].followUpNote = note; w.prospects[i].taskState = "Pendiente"
@@ -204,8 +288,9 @@ public protocol VerifiedTransport {
     }
     public func review(_ id: UUID) throws -> Review {
         let d = try draft(id); let p = try prospect(d.prospectID)
+        guard !GreetingPolicy.containsPhoneGreeting(d.text) else { throw WorkflowError.blocked("El saludo debe decir Hola!, sin el teléfono. Corregí el borrador.") }
         guard !locked(id), d.state == .draft else { throw WorkflowError.blocked("Esta revisión ya fue procesada.") }
-        guard !p.doNotContact else { throw WorkflowError.blocked("No contactar: el envío está bloqueado.") }
+        guard !p.contactSuppressed else { throw WorkflowError.blocked("No contactar: el envío está bloqueado.") }
         guard p.notBefore == nil || Date() >= p.notBefore! else { throw WorkflowError.blocked("Todavía no llegó la fecha acordada para contactar.") }
         guard !d.stale, d.conversationVersion == p.version else { throw WorkflowError.blocked("Llegó información nueva. Regenerá y revisá otra vez.") }
         guard p.demo || (p.verified && Self.validPhone(p.phone)) else { throw WorkflowError.blocked("La identidad y el teléfono necesitan verificación.") }
@@ -262,10 +347,11 @@ public protocol VerifiedTransport {
     }
     public func approvedContent(_ id: UUID) throws -> String {
         guard let op = workspace.operations.first(where: { $0.id == id }), op.state == .awaitingManual else { throw WorkflowError.blocked("No hay una revisión manual vigente para copiar.") }
+        guard !GreetingPolicy.containsPhoneGreeting(op.review.text) else { throw WorkflowError.blocked("La revisión anterior saluda con un teléfono. Conciliá la operación y prepará una respuesta con Hola!.") }
         let p = try prospect(op.review.prospectID)
         let d = try draft(op.review.draftID)
         if p.sourceID != nil,Date().timeIntervalSince(p.syncedAt)>120 {throw WorkflowError.blocked("La lectura del canal está desactualizada. Actualizá antes de preparar el envío.")}
-        guard !p.doNotContact, !d.stale, p.version == op.review.conversationVersion, p.phone == op.review.phone, p.channel == op.review.channel else { throw WorkflowError.blocked("La conversación o el destinatario cambió. No copies esta revisión. Conciliá el resultado pendiente.") }
+        guard !p.contactSuppressed, !d.stale, p.version == op.review.conversationVersion, p.phone == op.review.phone, p.channel == op.review.channel else { throw WorkflowError.blocked("La conversación o el destinatario cambió. No copies esta revisión. Conciliá el resultado pendiente.") }
         for a in op.review.attachments {
             guard let bytes = try? Data(contentsOf: URL(fileURLWithPath: a.path)), digest(bytes) == a.sha256 else { throw WorkflowError.blocked("El archivo aprobado cambió o no está disponible.") }
         }

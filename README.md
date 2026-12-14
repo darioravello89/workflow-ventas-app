@@ -1,6 +1,6 @@
 # Workflow Ventas para macOS
 
-Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.3: cliente de sincronización y aprobación móvil implementados; activación productiva pendiente del backend y del vínculo de Chrome. El envío continúa asistido.** Las fichas de demostración se muestran solo al habilitarlas en Configuración. No usa la sesión de ChatGPT/Codex como backend.
+Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.4: lectura de WhatsApp Web vinculada en esta Mac, conexión directa de prospectos con vendedor y estados comerciales. La contraseña de BD debe configurarse en la app; la aprobación móvil sigue pendiente del backend. El envío continúa asistido.** Las fichas de demostración se muestran solo al habilitarlas en Configuración. No usa la sesión de ChatGPT/Codex como backend.
 
 ## Instalar en esta Mac
 
@@ -22,6 +22,8 @@ open 'dist/Workflow Ventas.app'
 El bundle contiene el ejecutable y no requiere Codex abierto. La firma es ad hoc para esta Mac; distribuir a otras Macs requiere Developer ID, hardened runtime y notarización con una cuenta Apple autorizada. No se desactivan protecciones de macOS. `dist/` y `.build/` no se versionan.
 
 ## Conectar los canales y aprobar desde el celular
+
+Para conectar directamente los prospectos: **Conectar canales → Base de datos · vendedor → Conectar con la BD**. Los permisos, alcance de lectura y estados están en [conexión directa 0.4](docs/database-v4.md). La contraseña se completa únicamente en la app; si el Llavero está bloqueado, se usa solo durante esa sesión. La clasificación queda en esta Mac y se registra como tag e historial de XPortal al vincular una ficha, confirmar la conexión y habilitar los permisos de etiquetas. Los estados nuevos no reemplazan los IDs de etapa actuales.
 
 La interfaz sigue el prototipo solicitado: cabecera azul, estado de la última lectura, bandeja lateral y panel de detalle claro. Usá **Conectar canales** para iniciar una sesión propia de XPortal y configurar el vínculo de Chrome. La app actualiza las fuentes y decisiones cada 30 segundos. No hace falta copiar conversaciones cuando el adaptador está activo.
 
@@ -58,16 +60,16 @@ Se revisó la bandeja existente de XPortal Mobile para iPhone y Android. Ya admi
 | Función | Estado real |
 | --- | --- |
 | Ventana de tres paneles, búsqueda y vistas | Implementada |
-| Fichas e historial de conversaciones | Sincronización implementada con IDs y huellas; pendiente activar el backend y Chrome |
+| Fichas e historial de conversaciones | WhatsApp Web verificado en esta Mac; fichas propias de BD disponibles al configurar vendedor |
 | Generación de propuestas | Reglas locales y edición; no IA generativa |
 | Indicaciones al regenerar | Guía visible para edición humana; no promesa de interpretación por IA |
 | Revisión de texto, enlaces y adjuntos | Implementada; archivos privados con SHA-256 |
-| WhatsApp Web | Extensión + host de lectura de conversación abierta preparados; instalación/vínculo y captura real pendientes. Envío manual |
+| WhatsApp Web | Extensión vinculada y primera conversación real verificada. Solo chat individual abierto; envío manual |
 | XPortal interno y bot web de Ventas | Adaptador de lectura preparado en PR 750; aún no desplegado. Envío asistido |
 | Sincronización / decisiones móviles | Cliente implementado; PR backend 750 pendiente de validación completa y despliegue |
-| Registro de gestiones en XPortal | Manual; la app conserva el pendiente hasta confirmar la referencia verificada |
-| Estado comercial | Separado de mensaje y tarea; no se cambia al enviar |
-| Seguimientos | Guardados localmente en hora de Córdoba; no sincronizados con XPortal |
+| Registro de gestiones en XPortal | Clasificaciones: historial y notas por BD tras vincular la ficha. Registro del envío: conciliación manual |
+| Estado comercial | Diez clasificaciones con badges y filtros; motivos manuales. Etapa numérica de XPortal preservada |
+| Seguimientos | Programación local en hora de Córdoba. Bloqueado/Obsoleto cancelan el local y limpian la fecha en BD al confirmar la clasificación |
 | Icono XSoft e inicio con la Mac | Implementados; inicio al iniciar sesión, recupera fallos y respeta Salir |
 | Notificaciones y barra de menú | Implementadas; permiso configurable, sin datos personales en el aviso |
 | Audios | Pegar transcripción y marcar dudas; transcripción automática pendiente |

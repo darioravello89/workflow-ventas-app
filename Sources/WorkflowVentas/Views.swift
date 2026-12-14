@@ -37,6 +37,12 @@ struct MainView: View {
                     HStack {
                         Menu("Ver") {
                             Button("Por revisar") {model.section="Por revisar"}
+                            Button("Todos los contactos") {model.section="Todos"}
+                            Menu("Estados de Ventas") {
+                                ForEach(SalesStage.allCases) { stage in
+                                    Button(model.stageFilterLabel(stage)) { model.section = "Estado:" + stage.rawValue }
+                                }
+                            }
                             Button("Sin responder") {model.section="Sin responder"}
                             Button("Seguimientos") {model.section="Seguimientos"}
                             Button("Configuración") {model.section="Integraciones"}
@@ -72,7 +78,9 @@ struct ProspectRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack { Text(prospect.name).font(.system(size: 17, weight: .semibold)).lineLimit(1); Spacer(); if prospect.demo { Text("DEMO").font(.system(size: 9, weight: .bold)).foregroundStyle(.orange) } }
             Text(prospect.business.isEmpty ? "Rubro pendiente" : prospect.business).font(.system(size: 14)).foregroundStyle(.secondary)
-            if prospect.doNotContact { Label("No contactar", systemImage: "hand.raised.fill").font(.system(size: 14)).foregroundStyle(.red) }
+            if let stage = prospect.salesStage { SalesStageBadge(stage: stage) }
+            if prospect.messages.last?.incoming == true && !prospect.contactSuppressed { Text("Por responder").font(.system(size: 14, weight: .semibold)).foregroundStyle(.orange) }
+            if prospect.contactSuppressed && prospect.salesStage?.suppressesContact != true { Label("No contactar", systemImage: "hand.raised.fill").font(.system(size: 14)).foregroundStyle(.red) }
         }.padding(13).frame(maxWidth: .infinity, alignment: .leading)
             .background(model.selectedID == prospect.id ? accent.opacity(0.10) : Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(model.selectedID == prospect.id ? accent.opacity(0.35) : .clear))
@@ -87,19 +95,22 @@ struct ConversationView: View {
     @State private var note = "Revisar próximo paso"
     @State private var schedule = false
     @State private var editContext = false
+    @State private var classifying = false
+    @State private var registeringDatabase = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(prospect.name).font(.title2.bold())
+                        if let stage = prospect.salesStage { SalesStageBadge(stage: stage) }
                         Text("\(prospect.channel.title) · \(prospect.channel.account)").font(.system(size: 14)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button { model.openOriginal(prospect) } label: { Image(systemName: "arrow.up.right.square") }.help("Abrir conversación original")
                 }
                 if prospect.demo { Text("Demostración · sin envíos reales").font(.system(size: 14)).foregroundStyle(.orange) }
-                if prospect.doNotContact { Notice(text: "No contactar. Envío bloqueado.", symbol: "hand.raised", color: .red) }
+                if prospect.contactSuppressed { Notice(text: "No contactar. Envío bloqueado.", symbol: "hand.raised", color: .red) }
                 if let notBefore = prospect.notBefore, notBefore > Date() { Notice(text: "Esperar hasta \(Cordoba.display(notBefore)).", symbol: "calendar", color: .orange) }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Qué necesita").font(.system(size: 17, weight: .semibold))
@@ -116,7 +127,7 @@ struct ConversationView: View {
                         Text(prospect.followUpNote.isEmpty ? "Revisar la respuesta sugerida" : prospect.followUpNote).font(.system(size: 16))
                         Text(prospect.nextFollowUp.map(Cordoba.display) ?? "Sin fecha").font(.system(size: 14)).foregroundStyle(.secondary)
                     }
-                    Spacer(); Button("Programar") { date = prospect.nextFollowUp ?? Date().addingTimeInterval(86400); note = prospect.followUpNote; schedule = true }.disabled(prospect.doNotContact)
+                    Spacer(); Button("Programar") { date = prospect.nextFollowUp ?? Date().addingTimeInterval(86400); note = prospect.followUpNote; schedule = true }.disabled(prospect.contactSuppressed)
                 }.padding(14).background(accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                 Divider()
                 DisclosureGroup("Conversación completa (\(prospect.messages.count))") {
@@ -133,7 +144,15 @@ struct ConversationView: View {
                         InfoLine(title: "Producto", value: prospect.product ?? "Por confirmar")
                         InfoLine(title: "Objeciones", value: prospect.objections)
                         InfoLine(title: "Compromisos", value: prospect.commitments)
-                        InfoLine(title: "Estado comercial", value: prospect.commercialState)
+                        HStack { Text("Estado de Ventas: " + (prospect.salesStage?.title ?? "Sin clasificar")); Spacer(); Button("Clasificar") { classifying = true } }
+                        if let reason = prospect.salesStageReason { InfoLine(title: "Motivo", value: reason) }
+                        Text(prospect.salesStageEventID != nil && prospect.salesStageEventID == prospect.databaseStageEventID ? "Clasificación verificada en el historial de XPortal" : "Clasificación local · pendiente de registrar en XPortal").font(.system(size: 14)).foregroundStyle(.secondary)
+                        if let databaseID = prospect.databaseProspectID {
+                            InfoLine(title: "Ficha en la BD", value: "Prospecto #\(databaseID)")
+                        } else {
+                            Button("Registrar prospecto en la BD") { registeringDatabase = true }.disabled(!model.databaseConfigured || prospect.demo || !prospect.verified)
+                        }
+                        InfoLine(title: "Etapa de XPortal", value: prospect.commercialState)
                         InfoLine(title: "Seguimiento", value: prospect.taskState)
                         Button("Editar contexto") { editContext = true }
                         Toggle("No contactar", isOn: Binding(get: { prospect.doNotContact }, set: { value in model.run { try $0.setDoNotContact(prospect.id, value: value) } })).toggleStyle(.checkbox)
@@ -148,6 +167,8 @@ struct ConversationView: View {
                 }
             }.padding(22)
         }.sheet(isPresented: $editContext) { ContextEditor(prospect: prospect).environmentObject(model) }
+        .sheet(isPresented: $classifying) { SalesStageEditor(prospect: prospect).environmentObject(model) }
+        .sheet(isPresented: $registeringDatabase) { DatabaseRegistrationView(prospect: prospect).environmentObject(model) }
         .sheet(isPresented: $schedule) {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Programar revisión").font(.title2.bold())
@@ -190,7 +211,7 @@ struct DraftView: View {
                         .font(.system(size: 17)).frame(height: 210).padding(8).background(.background, in: RoundedRectangle(cornerRadius: 8))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft)
                     if d.state == .draft {
-                        Button { do { review = try model.engine?.review(d.id) } catch { model.error = error.localizedDescription } } label: { Label(prospect.demo ? "Revisar simulación" : "Revisar y aprobar", systemImage: "checkmark.shield").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(d.stale || prospect.doNotContact)
+                        Button { do { review = try model.engine?.review(d.id) } catch { model.error = error.localizedDescription } } label: { Label(prospect.demo ? "Revisar simulación" : "Revisar y aprobar", systemImage: "checkmark.shield").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(d.stale || prospect.contactSuppressed)
                         if !prospect.demo,prospect.sourceID != nil {
                             Button("Pedir aprobación en el celular") {Task {await model.publishCurrentReview()}}.disabled(model.remoteBusy || d.stale)
                             if let remote=model.data.remoteReviews?.last(where:{$0.review.draftID==d.id}) {
@@ -290,7 +311,11 @@ struct ConnectionView:View {
     var body:some View {
         VStack(alignment:.leading,spacing:20) {
             HStack {Text("Conectar Ventas").font(.title2.bold());Spacer();Button("Cerrar") {dismiss()}}
+            DatabaseConnectionView()
+            Divider()
+            DisclosureGroup("XPortal y aprobación desde el celular") {
             Text("XPortal usa una sesión propia y guarda sus tokens en el Llavero de esta Mac.").foregroundStyle(.secondary)
+            if !model.sessionPersistenceNote.isEmpty { Text(model.sessionPersistenceNote).font(.system(size: 14)).foregroundStyle(.secondary) }
             if model.api.signedIn {
                 Text(model.connectionStatus)
                 Button("Actualizar ahora") {Task {await model.sync()}}
@@ -300,9 +325,10 @@ struct ConnectionView:View {
                 SecureField("Contraseña",text:$password).textFieldStyle(.roundedBorder)
                 Button(model.connecting ? "Conectando…" : "Iniciar sesión y sincronizar") {let secret=password;password="";Task {await model.connect(username:username,password:secret)}}.buttonStyle(.borderedProminent).disabled(username.isEmpty || password.isEmpty || model.connecting)
             }
+            }
             Divider()
             BrowserSetupView()
-        }.padding(28).frame(width:620).font(.system(size:17)).preferredColorScheme(.light)
+        }.padding(28).frame(width:680).font(.system(size:17)).preferredColorScheme(.light)
     }
 }
 

@@ -58,6 +58,13 @@ public struct Prospect: Codable, Identifiable, Equatable {
     public var objections: String = "Sin objeciones documentadas"
     public var commitments: String = "Sin acuerdos documentados"
     public var commercialState: String = "Sin revalidar en XPortal"
+    public var salesStage: SalesStage?
+    public var salesStageReason: String?
+    public var salesStageUpdatedAt: Date?
+    public var salesStageEventID: UUID?
+    public var databaseProspectID: Int?
+    public var databaseStageEventID: UUID?
+    public var contactSuppressed: Bool { doNotContact || salesStage?.suppressesContact == true }
     public var doNotContact = false
     public var notBefore: Date?
     public var nextFollowUp: Date?

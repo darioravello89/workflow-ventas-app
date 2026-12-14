@@ -189,7 +189,8 @@ struct SettingsView: View {
                 }))
                 Toggle("Avisar próximos seguimientos", isOn: Binding(get: { model.notifications }, set: { model.notificationSetting($0) }))
                 Toggle("Mostrar ficha de demostración", isOn:$model.showDemo)
-                Button(model.api.signedIn ? "Ver conexión de XPortal" : "Conectar XPortal") {model.showConnection=true}
+                Button("Conectar BD, WhatsApp y XPortal") {model.showConnection=true}
+                Text(model.databaseStatus).foregroundStyle(.secondary)
                 Text(model.connectionStatus).foregroundStyle(.secondary)
                 Divider()
                 VStack(alignment: .leading, spacing: 12) {

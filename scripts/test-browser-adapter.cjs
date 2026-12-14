@@ -19,3 +19,27 @@ test('worker refuses a message from another origin before native messaging',asyn
  vm.runInNewContext(fs.readFileSync('BrowserExtension/worker.js','utf8'),context);
  const response=await new Promise(resolve=>listener({type:'snapshot',snapshot:{}},{frameId:0,tab:{},url:'https://example.com'},resolve));assert.equal(response.ok,false);assert.equal(sends,0);
 });
+async function captureFixture({title='+54 9 11 5555-0000',contact=true,jid=null,directions=['in','out']}={}) {
+ const sent=[];
+ const nodes=directions.map((direction,i)=>({
+  getAttribute:()=>jid?`${direction==='in'?'false':'true'}_${jid}@c.us_${i}`:`OPAQUE${i}`,
+  querySelector:selector=>selector==='[data-pre-plain-text]'?{getAttribute:()=> '[10:12, 14/12/2026]'}:selector.includes('tail-in')?direction==='in'?{}:null:selector.includes('tail-out')?direction==='out'?{}:null:null,
+  querySelectorAll:()=>[{textContent:`message ${i}`}]
+ }));
+ const header={querySelector:selector=>selector.includes('chat-title')?{textContent:title}:contact?{}:null};
+ const main={querySelector:selector=>selector==='header'?header:null,querySelectorAll:()=>nodes};
+ const context={document:{querySelector:()=>main,body:{}},MutationObserver:class{observe(){}},setInterval:()=>{},setTimeout:()=>{},clearTimeout:()=>{},chrome:{runtime:{sendMessage:async m=>{sent.push(m)}}}};
+ vm.runInNewContext(fs.readFileSync('BrowserExtension/capture.js','utf8'),context);
+ await Promise.resolve();return sent;
+}
+test('opaque IDs use verified visible international phone and explicit direction',async()=>{
+ const sent=await captureFixture();assert.equal(sent.length,1);assert.equal(sent[0].snapshot.phone,'5491155550000');assert.deepEqual(Array.from(sent[0].snapshot.messages,m=>m.incoming),[true,false]);
+});
+test('opaque IDs with a contact name or group header are not assigned a guessed phone',async()=>{
+ assert.equal((await captureFixture({title:'Lucia'})).length,0);
+ assert.equal((await captureFixture({contact:false})).length,0);
+});
+test('conflicting identity and unknown message direction are excluded',async()=>{
+ assert.equal((await captureFixture({jid:'5491199990000'})).length,0);
+ assert.equal((await captureFixture({directions:['unknown']})).length,0);
+});

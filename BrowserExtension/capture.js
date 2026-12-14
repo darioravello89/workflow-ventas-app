@@ -15,18 +15,33 @@
     const ids=nodes.map(e=>e.getAttribute('data-id')||'');
     if(ids.some(x=>x.includes('@g.us')))return;
     const phones=[...new Set(ids.map(x=>/(?:true|false)_(\d{8,15})@c\.us_/.exec(x)?.[1]).filter(Boolean))];
-    if(phones.length!==1)return;
-    const phone=phones[0];
+    // New WhatsApp versions expose only opaque message IDs. Accept a visible
+    // international phone title only on an explicitly individual contact header.
+    const header=main.querySelector('header');
+    const title=header?.querySelector('[data-testid="conversation-info-header-chat-title"]')?.textContent?.trim()||'';
+    const contact=header?.querySelector('button[aria-label="Información de contacto"], button[aria-label="Contact info"]');
+    const titlePhone=contact && /^\+[0-9][0-9 ()-]{6,24}$/.test(title) ? title.replace(/[^0-9]/g,'') : null;
+    if(phones.length>1 || (titlePhone && phones.length===1 && phones[0]!==titlePhone))return;
+    const phone=phones[0]||titlePhone;
+    if(!phone || !/^[0-9]{8,15}$/.test(phone))return;
     const messages=[];
     for(const el of nodes.slice(-100)) {
       const id=el.getAttribute('data-id');const label=el.querySelector('[data-pre-plain-text]')?.getAttribute('data-pre-plain-text');
       const date=dateFromLabel(label);if(!id||!date)continue;
-      const incoming=id.startsWith('false_');
+      let incoming;
+      if(/^(true|false)_/.test(id))incoming=id.startsWith('false_');
+      else {
+        const tailIn=!!el.querySelector('[data-testid="tail-in"], [data-icon="tail-in"]');
+        const tailOut=!!el.querySelector('[data-testid="tail-out"], [data-icon="tail-out"]');
+        // Never treat an unknown direction as an incoming customer message.
+        if(tailIn===tailOut)continue;
+        incoming=tailIn;
+      }
       const text=[...el.querySelectorAll('.selectable-text')].map(e=>e.textContent||'').join('\n').slice(0,10000);
       if(text)messages.push({id,text,incoming,date});
     }
     if(!messages.length)return;
-    const name=main.querySelector('header [title]')?.getAttribute('title')||phone;
+    const name=title||main.querySelector('header [title]')?.getAttribute('title')||phone;
     await chrome.runtime.sendMessage({type:'snapshot',snapshot:{phone,name,messages,observedAt:new Date().toISOString()}}).catch(()=>{});
   }
   new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(capture,1500);}).observe(document.body,{subtree:true,childList:true,characterData:true});

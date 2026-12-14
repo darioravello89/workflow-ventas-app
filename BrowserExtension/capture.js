@@ -9,7 +9,7 @@
     const date=new Date(`${year}-${m[4].padStart(2,'0')}-${m[3].padStart(2,'0')}T${m[1].padStart(2,'0')}:${m[2]}:00-03:00`);
     return Number.isNaN(date.getTime())?null:date.toISOString();
   }
-  async function capture() {
+  function readSnapshot() {
     const main=document.querySelector('#main');if(!main)return;
     const nodes=[...main.querySelectorAll('[data-id]')].filter(e=>e.querySelector('[data-pre-plain-text]'));
     const ids=nodes.map(e=>e.getAttribute('data-id')||'');
@@ -47,8 +47,23 @@
     }
     if(!messages.length)return;
     const name=title||main.querySelector('header [title]')?.getAttribute('title')||phone;
-    await chrome.runtime.sendMessage({type:'snapshot',snapshot:{phone,name,messages,observedAt:new Date().toISOString()}}).catch(()=>{});
+    return {phone,name,messages,observedAt:new Date().toISOString()};
+  }
+  let sending=false;
+  async function capture() {
+    if(sending)return;
+    const snapshot=readSnapshot();if(!snapshot)return;
+    try {
+      const reply=await chrome.runtime.sendMessage({type:'snapshot',snapshot});
+      if(reply?.send && !sending && globalThis.XSoftApprovedSender) {
+        sending=true;
+        try {
+          const result=await globalThis.XSoftApprovedSender.send(reply.send,snapshot,readSnapshot);
+          await chrome.runtime.sendMessage({type:'send-result',result});
+        }finally{sending=false;}
+      }
+    }catch{}
   }
   new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(capture,1500);}).observe(document.body,{subtree:true,childList:true,characterData:true});
-  setInterval(capture,15000);capture();
+  setInterval(capture,3000);capture();
 })();

@@ -22,6 +22,9 @@ import WorkflowCore
     @Published var databaseBusy = false
     @Published var databaseSaved = false
     @Published var databaseTagsAvailable = false
+    @Published var sendingBusy = false
+    @Published var sendStatus = ""
+    private var lastAutomaticOpen: [String: Date] = [:]
     @Published var sessionPersistenceNote = ""
     private var databaseRestoreAllowed = true
     private(set) var databaseCredentials: DatabaseCredentials?
@@ -81,6 +84,7 @@ import WorkflowCore
         // Browser bridge is independent of network login.
         ingestBrowserInbox()
         if databaseConfigured { await syncDatabase() }
+        await resumeApprovedSends()
         guard api.signedIn else {connectionStatus=databaseConfigured ? databaseStatus : "WhatsApp local activo · XPortal sin conectar";return}
         do {
             var page=1
@@ -105,6 +109,7 @@ import WorkflowCore
             }
             data=engine.workspace
             mobileStatus=(data.remoteReviews ?? []).contains(where:{$0.state=="pending"}) ? "Hay revisiones pendientes en el celular" : "Bandeja actualizada"
+            await resumeApprovedSends()
         } catch {connectionStatus=databaseConfigured ? databaseStatus + " · aprobación móvil pendiente" : error.localizedDescription}
     }
     func connectDatabase(_ credentials: DatabaseCredentials) async throws {
@@ -173,7 +178,8 @@ import WorkflowCore
         remoteBusy=true;defer{remoteBusy=false}
         do {
             await sync()
-            let remote=try engine.prepareRemoteReview(draft.id)
+            guard let root=storage?.directory, BrowserSendBroker(root:root).enabled() else {throw WorkflowError.blocked("Habilitá los envíos aprobados en Conectar canales antes de pedir una aprobación para enviar.")}
+            let remote=try engine.prepareRemoteReview(draft.id,sendOnApproval:true)
             data=engine.workspace
             // If a prior attempt timed out, read the same id/revision before publishing again.
             let receipt:RemoteReceipt
@@ -182,6 +188,59 @@ import WorkflowCore
             try engine.recordRemoteReceipt(remote.id,receipt:receipt);data=engine.workspace
             mobileStatus="Propuesta publicada en XPortal Mobile"
         } catch {self.error=error.localizedDescription;mobileStatus="No se pudo confirmar la publicación"}
+    }
+    var approvedSendingEnabled: Bool { storage.map { BrowserSendBroker(root: $0.directory).enabled() } ?? false }
+    func approveAndSend() async {
+        guard !sendingBusy, let engine, let storage, let draft = currentDraft else { return }
+        sendingBusy = true; sendStatus = "Comprobando destinatario…"
+        defer { sendingBusy = false; data = engine.workspace }
+        do {
+            ingestBrowserInbox()
+            let review = try engine.review(draft.id)
+            let transport = BrowserSendTransport(root: storage.directory)
+            do { _ = try await transport.verify(review: review) }
+            catch {
+                guard error.localizedDescription.hasPrefix("Esperando") else { throw error }
+                if let p = try? engine.prospect(review.prospectID) { try ChromeSalesAdapter.conversation(phone: p.phone) }
+                sendStatus = "Esperando WhatsApp Ventas…"
+                let deadline = Date().addingTimeInterval(15)
+                while Date() < deadline {
+                    try await Task.sleep(nanoseconds: 500_000_000)
+                    ingestBrowserInbox()
+                    if (try? await transport.verify(review: review)) != nil { break }
+                }
+            }
+            try await engine.sendApproved(review, explicitApproval: true, transport: transport)
+            data = engine.workspace
+            sendStatus = engine.workspace.operations.last(where: { $0.review.draftID == draft.id })?.state == .sent ? "Mensaje enviado por WhatsApp Ventas" : "Revisá el resultado del envío."
+        } catch { sendStatus = error.localizedDescription }
+    }
+    func sendApprovedOperation(_ id: UUID) async {
+        guard !sendingBusy, let engine, let storage else { return }
+        sendingBusy = true; sendStatus = "Enviando la revisión aprobada…"
+        defer { sendingBusy = false; data = engine.workspace }
+        do { try await engine.sendPreviouslyApproved(id, transport: BrowserSendTransport(root: storage.directory)); sendStatus = "Resultado de envío actualizado" }
+        catch { sendStatus = error.localizedDescription }
+    }
+    func resumeApprovedSends() async {
+        guard !sendingBusy, approvedSendingEnabled, let engine else { return }
+        guard let remote = engine.workspace.remoteReviews?.first(where: { r in
+            r.sendOnApproval == true && r.state == "approved" && engine.workspace.operations.contains(where: { $0.id == r.id && $0.state == .awaitingManual })
+        }), let p = try? engine.prospect(remote.review.prospectID), !p.contactSuppressed else { return }
+        // Verification precedes any durable send attempt. Waiting for Chrome does not consume the approval.
+        guard let storage else { return }
+        do {
+            _ = try engine.approvedContent(remote.id)
+            _ = try await BrowserSendTransport(root: storage.directory).verify(review: remote.review)
+            await sendApprovedOperation(remote.id)
+        } catch {
+            guard error.localizedDescription.hasPrefix("Esperando") || error.localizedDescription.contains("lectura del canal está desactualizada") else { sendStatus = error.localizedDescription; return }
+            sendStatus = "Aprobado en el celular · esperando WhatsApp Ventas"
+            if lastAutomaticOpen[p.id].map({ Date().timeIntervalSince($0) > 90 }) ?? true {
+                lastAutomaticOpen[p.id] = Date()
+                do { try ChromeSalesAdapter.conversation(phone: p.phone) } catch { sendStatus = "Aprobado en el celular · abrí WhatsApp Ventas para continuar" }
+            }
+        }
     }
     func ingestBrowserInbox() {
         guard let storage,let engine else{return}

@@ -84,13 +84,18 @@ public protocol VerifiedTransport {
             }
         }
     }
-    public func prepareRemoteReview(_ draftID:UUID) throws -> RemoteReview {
+    public func prepareRemoteReview(_ draftID:UUID, sendOnApproval: Bool = false) throws -> RemoteReview {
         let r=try review(draftID);let p=try prospect(r.prospectID)
         guard !p.demo,let source=p.sourceID,let version=p.sourceRevision else {throw WorkflowError.blocked("La aprobación móvil requiere una conversación sincronizada y una identidad verificada.")}
+        guard !sendOnApproval || (r.channel == .whatsapp && r.text.count <= 2800) else { throw WorkflowError.blocked("El envío por aprobación móvil admite texto de hasta 2800 caracteres en WhatsApp Ventas.") }
         guard Date().timeIntervalSince(p.syncedAt)<120 else {throw WorkflowError.blocked("La lectura del canal está desactualizada. Actualizá antes de publicar.")}
         guard r.attachments.isEmpty else {throw WorkflowError.blocked("El visor móvil de adjuntos todavía no está habilitado. Revisalos en esta Mac.")}
-        if let existing=workspace.remoteReviews?.last(where: {$0.review.draftID==draftID && $0.review.hash==r.hash && !["invalidated","changes_requested"].contains($0.state)}) {return existing}
-        let remote=RemoteReview(review:r,sourceID:source,sourceRevision:version,state:"publishing")
+        if let existing=workspace.remoteReviews?.last(where: {$0.review.draftID==draftID && $0.review.hash==r.hash && !["invalidated","changes_requested"].contains($0.state)}) {
+            guard (existing.sendOnApproval == true) == sendOnApproval else { throw WorkflowError.blocked("La aprobación anterior tenía otro alcance. Editá la propuesta para publicar una revisión nueva.") }
+            return existing
+        }
+        var remote=RemoteReview(review:r,sourceID:source,sourceRevision:version,state:"publishing")
+        remote.sendOnApproval = sendOnApproval
         try commit(r.id.uuidString,"Intención durable de publicación móvil; todavía sin aprobación") {w in w.remoteReviews=(w.remoteReviews ?? [])+[remote]}
         return remote
     }
@@ -102,6 +107,7 @@ public protocol VerifiedTransport {
         guard let remote=workspace.remoteReviews?.first(where: {$0.id==reviewID}) else {throw WorkflowError.blocked("No existe la publicación local.")}
         if remote.state=="approved",remote.remoteID==receipt.id,remote.remoteHash==receipt.remoteHash {return}
         guard remoteIsCurrent(remote),
+              remote.sendOnApproval != true || receipt.deliveryMode == "approved_browser",
               receipt.revision==remote.review.revision,receipt.currentRevision==receipt.revision,
               receipt.localHash==remote.review.hash,receipt.sourceId==remote.sourceID,receipt.sourceRevision==remote.sourceRevision,
               receipt.remoteHash.count==64,remote.remoteHash==nil || remote.remoteHash==receipt.remoteHash else {throw WorkflowError.blocked("La decisión móvil no corresponde a la revisión o conversación vigente.")}
@@ -352,6 +358,26 @@ public protocol VerifiedTransport {
         case .sent(let evidence): try finish(r.id, state: evidence.isEmpty ? .uncertain : .sent, evidence: evidence)
         case .failed(let evidence): try finish(r.id, state: .failed, evidence: evidence)
         case .uncertain: try finish(r.id, state: .uncertain, evidence: "Resultado desconocido. Consultá el canal original antes de cualquier decisión.")
+        }
+    }
+    public func sendPreviouslyApproved(_ operationID: UUID, transport: VerifiedTransport) async throws {
+        guard let op = workspace.operations.first(where: { $0.id == operationID }), op.state == .awaitingManual else { throw WorkflowError.blocked("La aprobación ya fue procesada o no existe.") }
+        _ = try approvedContent(operationID)
+        let check = try await transport.verify(review: op.review)
+        _ = try approvedContent(operationID)
+        guard workspace.operations.first(where: { $0.id == operationID })?.state == .awaitingManual,
+              check.account == op.review.account, check.phone == op.review.phone, check.reviewedVersion == op.review.conversationVersion else { throw WorkflowError.blocked("Cambió la cuenta, el destinatario o la aprobación.") }
+        try commit(operationID.uuidString, "Inicio de envío de la revisión previamente aprobada") { w in
+            guard let i = w.operations.firstIndex(where: { $0.id == operationID }) else { return }
+            w.operations[i].state = .sending
+            if let j = w.drafts.firstIndex(where: { $0.id == op.review.draftID }) { w.drafts[j].state = .sending }
+        }
+        let result: TransportResult
+        do { result = try await transport.send(review: op.review, idempotencyKey: op.id) } catch { result = .uncertain }
+        switch result {
+        case .sent(let evidence): try finish(op.id, state: evidence.isEmpty ? .uncertain : .sent, evidence: evidence)
+        case .failed(let evidence): try finish(op.id, state: .failed, evidence: evidence)
+        case .uncertain: try finish(op.id, state: .uncertain, evidence: "Resultado desconocido. Revisá WhatsApp antes de decidir; no se reintenta.")
         }
     }
     public func confirmManual(_ id: UUID, evidence: String, account: String, phone: String) throws {

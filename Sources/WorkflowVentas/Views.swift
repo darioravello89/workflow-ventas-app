@@ -209,10 +209,18 @@ struct DraftView: View {
                     if d.stale { Notice(text: "Hay información nueva. Regenerá antes de revisar.", symbol: "exclamationmark.triangle", color: .orange) }
                     TextEditor(text: Binding(get: { d.text }, set: { text in model.run { try $0.edit(d.id, text: text) } }))
                         .font(.system(size: 17)).frame(height: 210).padding(8).background(.background, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft || model.sendingBusy)
                     if d.state == .draft {
-                        Button { do { review = try model.engine?.review(d.id) } catch { model.error = error.localizedDescription } } label: { Label(prospect.demo ? "Revisar simulación" : "Revisar y aprobar", systemImage: "checkmark.shield").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(d.stale || prospect.contactSuppressed)
-                        if !prospect.demo,prospect.sourceID != nil {
+                        Text("Para: \(prospect.name) · \(prospect.phone)\nDesde: \(prospect.channel.title) · \(prospect.channel.account)").font(.system(size: 15)).foregroundStyle(.secondary)
+                        Button {
+                            if prospect.demo { do { review = try model.engine?.review(d.id) } catch { model.error = error.localizedDescription } }
+                            else { Task { await model.approveAndSend() } }
+                        } label: { Label(model.sendingBusy ? "Enviando…" : prospect.demo ? "Revisar simulación" : "Aprobar y enviar", systemImage: "paperplane.fill").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(d.stale || prospect.contactSuppressed || model.sendingBusy || (!prospect.demo && (!model.approvedSendingEnabled || prospect.channel != .whatsapp)))
+                        if !prospect.demo && prospect.channel != .whatsapp { Text("El envío directo de este canal todavía no está habilitado.").font(.system(size: 14)).foregroundStyle(.secondary) }
+                        if !prospect.demo && !model.approvedSendingEnabled {
+                            Button("Habilitar envíos aprobados") { model.showConnection = true }
+                        }
+                        if !prospect.demo,prospect.sourceID != nil,prospect.channel == .whatsapp {
                             Button("Pedir aprobación en el celular") {Task {await model.publishCurrentReview()}}.disabled(model.remoteBusy || d.stale)
                             if let remote=model.data.remoteReviews?.last(where:{$0.review.draftID==d.id}) {
                                 Text(remote.state=="pending" ? "Pendiente en XPortal Mobile" : remote.state=="publishing" ? "Publicación por comprobar" : remote.state=="changes_requested" ? "Cambios pedidos: \(remote.comment ?? "")" : remote.state).font(.system(size:14)).foregroundStyle(.secondary)
@@ -223,7 +231,16 @@ struct DraftView: View {
                             Button("Pedir una skill") { assistanceKind = "Solicitar skill" }
                         }
                         if d.stale { Button("Actualizar respuesta") { model.run { try $0.regenerate(prospect.id) } } }
-                    } else if let op = model.currentOperation, op.review.draftID == d.id { OperationView(operation: op) }
+                    } else if let op = model.currentOperation, op.review.draftID == d.id {
+                        if op.state == .sending { ProgressView("Enviando mensaje aprobado…") }
+                        else if op.state == .sent { Label("Mensaje enviado", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                        else if op.state == .awaitingManual {
+                            Text("Mensaje aprobado · pendiente de envío").font(.system(size: 16, weight: .semibold))
+                            Button("Enviar aprobado") { Task { await model.sendApprovedOperation(op.id) } }.disabled(model.sendingBusy || !model.approvedSendingEnabled)
+                        } else if op.state == .uncertain { Notice(text: "Resultado sin confirmar. Revisá WhatsApp antes de volver a enviar.", symbol: "exclamationmark.triangle", color: .orange) }
+                        DisclosureGroup("Detalles y conciliación del envío") { OperationView(operation: op) }
+                    }
+                    if !model.sendStatus.isEmpty { Text(model.sendStatus).font(.system(size: 15)).foregroundStyle(.secondary) }
                     if [.sent, .discarded, .failed].contains(d.state) { Button("Preparar otra respuesta") { model.run { try $0.regenerate(prospect.id) } } }
                     DisclosureGroup("Material (\(d.attachments.count) archivos · \(d.sources.count) enlaces)") {
                         VStack(alignment: .leading, spacing: 12) {
@@ -252,7 +269,7 @@ struct DraftView: View {
                     }
                     DisclosureGroup("Aprobación desde el celular") { RemoteApprovalInfo().padding(.top, 10) }
                 } else { Text("No hay propuesta preparada."); Button("Preparar respuesta") { model.run { try $0.regenerate(prospect.id) } } }
-                Text("El envío lo hacés vos, después de revisar.").font(.system(size: 14)).foregroundStyle(.secondary)
+                Text("Se envía únicamente el texto aprobado al destinatario mostrado. Si el resultado es incierto, se detiene para revisión.").font(.system(size: 14)).foregroundStyle(.secondary)
             }.padding(20)
         }.background(Color(nsColor: .controlBackgroundColor).opacity(0.5))
         .sheet(item: $review) { ReviewView(review: $0).environmentObject(model) }

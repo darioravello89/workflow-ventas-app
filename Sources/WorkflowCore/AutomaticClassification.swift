@@ -74,8 +74,10 @@ extension WorkflowEngine {
     public func refreshUntouchedSuggestions() throws {
         for p in workspace.prospects where !p.demo && !p.contactSuppressed {
             let drafts = workspace.drafts.filter { $0.prospectID == p.id }
+            let legacyText="\(GreetingPolicy.greeting(for:p.name)) Retomo lo que nos contaste. Querés que revisemos juntos el próximo paso?"
+            let legacyTemplate=drafts.last.map{$0.text==legacyText && $0.objective.hasPrefix("Retomar la necesidad registrada sin repetir preguntas")} ?? false
             guard let d = drafts.last, drafts.count == 1, d.stale,
-                  d.state == .draft, d.revision == 1, d.attachments.isEmpty, d.sources.isEmpty,
+                  d.state == .draft, (d.revision == 1 || legacyTemplate), d.attachments.isEmpty, d.sources.isEmpty,
                   !workspace.operations.contains(where: { $0.review.prospectID == p.id }) else { continue }
             try regenerate(p.id)
         }

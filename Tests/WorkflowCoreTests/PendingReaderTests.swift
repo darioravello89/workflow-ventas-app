@@ -62,4 +62,17 @@ import XCTest
         XCTAssertNil(AutomaticClassification.evaluate(p));p.nextFollowUp=Date().addingTimeInterval(86400)
         XCTAssertEqual(AutomaticClassification.evaluate(p)?.stage,.waiting)
     }
+    func testOldUntouchedTemplateRefreshesAfterMigrationButHumanTextStays() throws {
+        var p=contact(["Hola, info"])
+        let text="Hola! Retomo lo que nos contaste. Querés que revisemos juntos el próximo paso?"
+        var d=Draft(prospectID:p.id,text:text,objective:"Retomar la necesidad registrada sin repetir preguntas sobre datos ya recibidos.",conversationVersion:p.version)
+        d.revision=2;d.stale=true
+        var w=Workspace();w.prospects=[p];w.drafts=[d]
+        let storage=MemoryStorage();try storage.save(w)
+        let e=try WorkflowEngine(storage:storage);try e.refreshUntouchedSuggestions()
+        XCTAssertTrue(e.workspace.drafts[0].text.contains("Cómo te llamás"));XCTAssertFalse(e.workspace.drafts[0].stale)
+        let edited=e.workspace.drafts[0];try e.edit(edited.id,text:"Mi respuesta personalizada")
+        try e.classify(p.id,stage:.consultation,reason:"Evidencia nueva");try e.refreshUntouchedSuggestions()
+        XCTAssertEqual(e.workspace.drafts[0].text,"Mi respuesta personalizada")
+    }
 }

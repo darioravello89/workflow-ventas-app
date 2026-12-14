@@ -18,7 +18,7 @@ struct MainView: View {
             HStack(spacing:14) {
                 VStack(alignment:.leading,spacing:5) {
                     Text(model.lastVerified.map {"Última lectura verificada · \(Cordoba.display($0))"} ?? "Sin lectura verificada").font(.system(size:15,weight:.medium))
-                    Text(model.readerStatus).font(.system(size:15)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(model.readerStatus + (!model.databaseConfigured ? " · BD sin conectar" : model.databaseStatus.hasPrefix("BD pendiente") ? " · BD por revisar" : "")).font(.system(size:15)).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()
                 Button("Aprobaciones") {model.section="Envíos e historial"}
@@ -206,7 +206,7 @@ struct DraftView: View {
                 Text("Respuesta sugerida").font(.title3.bold())
                 if let d = model.currentDraft {
                     Text(d.state.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(accent)
-                    if d.stale { Notice(text: "Hay información nueva. Regenerá antes de revisar.", symbol: "exclamationmark.triangle", color: .orange) }
+                    if d.stale { Notice(text: "Hay mensajes nuevos. Actualizá la respuesta sugerida antes de aprobar.", symbol: "exclamationmark.triangle", color: .orange) }
                     TextEditor(text: Binding(get: { d.text }, set: { text in model.run { try $0.edit(d.id, text: text) } }))
                         .font(.system(size: 17)).frame(height: 210).padding(8).background(.background, in: RoundedRectangle(cornerRadius: 8))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft)

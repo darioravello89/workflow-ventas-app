@@ -76,4 +76,22 @@ final class DirectDatabaseIntegrationTests: XCTestCase {
         let count = try await LocalMariaDBRunner().execute("SELECT COUNT(*) FROM xsoft.t_emp_Prospecto WHERE Telefono='5491155550303';", credentials: c)
         XCTAssertEqual(count.trimmingCharacters(in: .whitespacesAndNewlines), "1")
     }
+    func testSummaryAppendsToNotesAndHistoryOncePreservingExistingNotesAndStage() async throws {
+        let c=try await fixture(), db=DirectSalesDatabase(), runner=LocalMariaDBRunner(), phone="5491155550707"
+        let id=try await db.register(name:"Ana",phone:phone,businessID:1,credentials:c)
+        _=try await runner.execute("UPDATE xsoft.t_emp_Prospecto SET Notas='Nota previa del operador',Fecha_Proximo_Seguimiento='2030-01-01' WHERE ID_Prospecto=\(id);",credentials:c)
+        let summary=ConversationSummary(text:"Tiene un minimarket. Pendiente confirmar la comunicación acordada.",sourceFingerprint:String(repeating:"a",count:64))
+        try await db.recordSummary(databaseID:id,expectedPhone:phone,summary:summary,credentials:c)
+        try await db.recordSummary(databaseID:id,expectedPhone:phone,summary:summary,credentials:c)
+        let row=try await db.prospects(c).first(where:{$0.id==id})
+        XCTAssertTrue(row?.notes?.contains("Nota previa del operador")==true)
+        XCTAssertEqual(row?.notes.flatMap{ConversationSummary.latest(in:$0)}?.eventID,summary.eventID)
+        let check=try await runner.execute("SELECT COUNT(*) FROM xsoft.t_emp_ProspectoSeguimiento WHERE ID_Prospecto=\(id); SELECT ID_ProspectoEstado,Fecha_Proximo_Seguimiento FROM xsoft.t_emp_Prospecto WHERE ID_Prospecto=\(id);",credentials:c)
+        XCTAssertEqual(check.trimmingCharacters(in:.whitespacesAndNewlines),"1\n1\t2030-01-01")
+        let newer=ConversationSummary(text:"Nueva situación",sourceFingerprint:String(repeating:"b",count:64))
+        try await db.recordSummary(databaseID:id,expectedPhone:phone,summary:newer,credentials:c)
+        do {try await db.recordSummary(databaseID:id,expectedPhone:phone,summary:summary,credentials:c);XCTFail("Confirmó un resumen antiguo como actual")} catch {}
+        do {try await db.recordSummary(databaseID:id,expectedPhone:"5491155550000",summary:ConversationSummary(text:"No debe guardarse",sourceFingerprint:String(repeating:"c",count:64)),credentials:c);XCTFail("Modificó otra identidad")} catch {}
+    }
+
 }

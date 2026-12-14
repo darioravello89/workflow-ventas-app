@@ -41,3 +41,13 @@ El resumen de IA, transcripción de audios, campañas y equivalente móvil no so
 P0/P1/P2 visuales pendientes para la bandeja solicitada: ninguno. La validación de un envío real queda pendiente de un mensaje elegido y enviado por el usuario, separada de este resultado visual.
 
 final result: passed
+
+## Corrección de contexto · 0.5.1
+
+Se capturó e inspeccionó la app instalada en la misma ventana nativa, con el caso señalado por el usuario. La cabecera ahora muestra el rubro reconocido cuando no existe un nombre personal confirmado, y el área de estado resume el negocio, la información compartida y la coordinación pendiente con otra persona. La respuesta ya no pide datos que constan en el historial. Se verificó aparte la cabecera de una ficha vinculada: muestra su nombre y el ID numérico real, localizado según macOS. No se interpretó el nombre de la tercera persona como identidad del contacto original.
+
+Se mantienen tipografía, colores, espacios y paneles plegables de la versión anterior. Actualizar y Corregir resumen están accesibles junto al título; el icono de IA queda identificado como pendiente de configurar. El texto distingue contexto local de análisis con IA y distingue guardado local de verificación en notas de la BD. Las capturas y la evidencia de accesibilidad están en esta conversación, no en el repositorio público.
+
+La UI del caso real se verificó. La conexión de BD no se recuperó después de actualizar la firma local, por lo que no se afirma un guardado productivo del resumen. La escritura de notas y seguimiento se probó en MariaDB descartable, preservando notas anteriores, etapa y fecha de seguimiento, con reintentos idempotentes y bloqueo de identidad incorrecta o resumen anterior. No se enviaron mensajes reales.
+
+final result: passed

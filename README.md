@@ -1,4 +1,4 @@
-# Workflow Ventas para macOS · 0.5.0
+# Workflow Ventas para macOS · 0.5.1
 
 App nativa de XSoft para leer conversaciones de Ventas, editar propuestas y enviar el texto visible desde la Mac. La bandeja sigue el diseño elegido: cabecera compacta, lista lateral y una sola columna de respuesta, con detalles plegables.
 
@@ -23,9 +23,21 @@ El instalador compila, firma localmente e instala en `~/Applications/Workflow Ve
 
 Los contadores describen las conversaciones ya detectadas en esta Mac, no todo WhatsApp ni toda la BD. El importador de BD sigue limitado a las últimas 100 fichas propias por sincronización.
 
+## Resumen del estado · 0.5.1
+
+La pantalla muestra un resumen local del estado del caso a partir del historial observado, en lugar de una frase suelta del último mensaje. Reconoce rubros explícitos como «mini Market» y respuestas breves a una pregunta sobre el negocio. Una derivación a otra persona se presenta como coordinación pendiente, sin asignar al contacto el nombre de esa tercera persona ni dar por realizada una llamada.
+
+El borrador prioriza la última gestión sobre la recolección de datos mínimos. En una conversación avanzada ambigua, pide revisar el contexto en vez de proponer un saludo genérico. Los borradores automáticos antiguos se actualizan; los textos editados por el usuario se conservan.
+
+El resumen se actualiza automáticamente con reglas locales y puede corregirse. Una edición manual se conserva frente a mensajes nuevos y se señala cuando requiere revisión. La acción de actualizar usa reglas locales; el icono de IA indica que su configuración sigue pendiente. No se interpreta el contenido de audios ni se invoca un proveedor de IA.
+
+Con ficha vinculada y BD conectada, el resumen se agrega a **Notas** e historial bajo vendedor, preservando notas previas, etiquetas, etapa numérica y fechas de seguimiento. Usa un evento de un solo uso, comparación de notas para detectar cambios concurrentes y lectura posterior. La UI distingue entre guardado local, pendiente y verificado en notas de XPortal. Sin ficha o conexión, se conserva localmente.
+
+La cabecera y lista muestran el nombre conocido; si falta, el nombre del negocio o rubro. El teléfono se usa cuando ninguno está disponible. El ID numérico real del prospecto se muestra en la cabecera si está vinculado, sin confundirlo con el identificador interno del lector.
+
 ## Responder
 
-1. Elegir una conversación. El área principal muestra el último mensaje observado, el borrador editable y Enviar.
+1. Elegir una conversación. El área principal muestra el estado resumido del caso, el borrador editable y Enviar.
 2. Revisar y editar el texto. Si llegó contexto nuevo, conservar el texto con contexto actualizado o preparar otra sugerencia antes de enviar.
 3. Pulsar **Enviar** autoriza únicamente ese texto, cuenta, teléfono y revisión. La app pide una lectura reciente al perfil Ventas, verifica el destinatario, guarda la intención y entrega una orden de un solo uso a la extensión.
 4. La extensión conserva cualquier borrador existente de WhatsApp y bloquea el intento si cambió el chat o la revisión. Solo confirma Enviado después de observar un mensaje saliente nuevo con el texto exacto y una confirmación visible de WhatsApp. Esto no afirma entrega ni lectura del destinatario.
@@ -45,7 +57,7 @@ Ver [conexión de BD](docs/database-v4.md), [lector automático](docs/pending-re
 
 ## Alcance pendiente
 
-- Los borradores usan reglas locales. La IA generativa, el resumen interpretativo y la transcripción automática de audios todavía no están integrados. El último mensaje no se presenta como un resumen de IA.
+- Los borradores usan reglas locales. La IA generativa, el resumen interpretativo y la transcripción automática de audios todavía no están integrados. El resumen local no se presenta como un análisis de IA.
 - Campañas y sincronización de indicaciones con la BD todavía no están implementadas.
 - La aprobación y experiencia móvil en XSoft/XPortal dependen del [PR backend 750](https://github.com/darioravello89/xgestionbackend/pull/750), aún pendiente de integración/despliegue y validación. Esta versión no habilita envíos automáticos por decisiones móviles.
 - No se configuró un proveedor externo de IA ni se transmiten conversaciones a ese proveedor.

@@ -215,6 +215,16 @@ public protocol VerifiedTransport {
                 p.databaseProspectID = row.id; p.commercialState = row.stage
                 next.prospects.append(p)
             }
+            if let i = next.prospects.firstIndex(where: { $0.databaseProspectID == row.id && $0.phone == phone }) {
+                if let businessName = row.businessName { next.prospects[i].businessName = businessName }
+                if let notes = row.notes {
+                    next.prospects[i].databaseNotes = notes
+                    if next.prospects[i].conversationSummary == nil, let stored = ConversationSummary.latest(in: notes) {
+                        next.prospects[i].conversationSummary = stored
+                        next.prospects[i].databaseSummaryEventID = stored.eventID
+                    }
+                }
+            }
             if let i = next.prospects.firstIndex(where: { $0.databaseProspectID == row.id && $0.phone == phone }), let tags = row.tags {
                 next.prospects[i].databaseTags = tags
             }
@@ -262,6 +272,49 @@ public protocol VerifiedTransport {
             w.prospects[i].databaseProspectID = databaseID
             w.prospects[i].name = name; w.prospects[i].business = business; w.prospects[i].version += 1
             for j in w.drafts.indices where w.drafts[j].prospectID == id { w.drafts[j].stale = true }
+        }
+    }
+    public func refreshConversationSummaries() throws {
+        for p in workspace.prospects where !p.demo && !p.messages.isEmpty {
+            guard p.conversationSummary?.origin != .operatorEdited,
+                  (p.conversationSummary?.checkedFingerprint ?? p.conversationSummary?.sourceFingerprint) != ConversationContext(p).fingerprint else { continue }
+            try refreshConversationSummary(p.id)
+        }
+    }
+    public func refreshConversationSummary(_ id: String) throws {
+        let p = try prospect(id)
+        guard let summary = ConversationContext(p).summary() else { return }
+        guard (p.conversationSummary?.checkedFingerprint ?? p.conversationSummary?.sourceFingerprint) != summary.sourceFingerprint || p.conversationSummary?.origin != .localRules else { return }
+        if var existing = p.conversationSummary, existing.origin == .localRules, existing.text == summary.text {
+            existing.checkedFingerprint = summary.sourceFingerprint
+            try commit(id, "Resumen revalidado: el estado no cambió; se conserva el mismo evento de notas") { w in
+                guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { return }
+                w.prospects[i].conversationSummary = existing
+            }
+            return
+        }
+        try commit(id, "Resumen de estado actualizado desde el historial observado; sin IA externa") { w in
+            guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { return }
+            w.prospects[i].conversationSummary = summary
+        }
+    }
+    public func editConversationSummary(_ id: String, text: String) throws {
+        let p = try prospect(id), body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !workspace.operations.contains(where: { $0.review.prospectID == id && [.approved,.sending,.awaitingManual,.uncertain].contains($0.state) }) else { throw WorkflowError.blocked("Conciliá el envío pendiente antes de corregir el resumen del caso.") }
+        guard !body.isEmpty, body.count <= 2000, !body.contains("[workflow-sales-summary:"), !body.contains("[/workflow-sales-summary]") else { throw WorkflowError.blocked("Escribí un resumen de hasta 2000 caracteres, sin marcadores de historial.") }
+        let summary = ConversationSummary(text: body, sourceFingerprint: ConversationContext(p).fingerprint, origin: .operatorEdited)
+        try commit(id, "Resumen de estado revisado por el operador; pendiente de verificar en BD") { w in
+            guard let i = w.prospects.firstIndex(where: { $0.id == id }) else { return }
+            w.prospects[i].conversationSummary = summary
+            w.prospects[i].version += 1
+            for j in w.drafts.indices where w.drafts[j].prospectID == id { w.drafts[j].stale = true }
+        }
+    }
+    public func confirmDatabaseSummary(_ id: String, eventID: UUID) throws {
+        guard try prospect(id).conversationSummary?.eventID == eventID else { return }
+        try commit(id, "Resumen de estado verificado en notas e historial de XPortal") { w in
+            guard let i = w.prospects.firstIndex(where: { $0.id == id }), w.prospects[i].conversationSummary?.eventID == eventID else { return }
+            w.prospects[i].databaseSummaryEventID = eventID
         }
     }
     public func confirmDatabaseStage(_ id: String, eventID: UUID) throws {

@@ -22,6 +22,8 @@ public struct DatabaseProspect: Decodable, Equatable, Identifiable {
     public var phone: String
     public var business: String
     public var stage: String
+    public var businessName: String?
+    public var notes: String?
     public var workflowTag: String?
     public var tags: [String]?
 }
@@ -113,7 +115,7 @@ public struct DirectSalesDatabase {
         guard WorkflowEngine.validPhone(phone) else { return nil }
         let number = Self.literal(phone)
         let sql = """
-        SELECT JSON_OBJECT('id',p.ID_Prospecto,'name',COALESCE(p.Nombre_Contacto,''),'phone',REGEXP_REPLACE(p.Telefono,'[^0-9]',''),'business',COALESCE(r.Nombre,''),'stage',COALESCE(e.Nombre,''))
+        SELECT JSON_OBJECT('id',p.ID_Prospecto,'name',COALESCE(p.Nombre_Contacto,''),'phone',REGEXP_REPLACE(p.Telefono,'[^0-9]',''),'business',COALESCE(r.Nombre,''),'businessName',COALESCE(p.Nombre_Negocio,''),'notes',COALESCE(p.Notas,''),'stage',COALESCE(e.Nombre,''))
         FROM xsoft.t_emp_Prospecto p LEFT JOIN xsoft.t_mae_Rubro r ON r.ID_Rubro=p.ID_Rubro
         LEFT JOIN xsoft.t_emp_ProspectoEstado e ON e.ID_ProspectoEstado=p.ID_ProspectoEstado
         WHERE p.ID_Usuario=405 AND p.Activo=1 AND REGEXP_REPLACE(COALESCE(p.Telefono,''),'[^0-9]','')=\(number)
@@ -126,7 +128,7 @@ public struct DirectSalesDatabase {
     }
     public func prospectSnapshot(_ credentials: DatabaseCredentials) async throws -> DatabaseProspectSnapshot {
         let sql = """
-        SELECT JSON_OBJECT('id',p.ID_Prospecto,'name',COALESCE(p.Nombre_Contacto,''),'phone',COALESCE(p.Telefono,''),'business',COALESCE(r.Nombre,''),'stage',COALESCE(e.Nombre,''),
+        SELECT JSON_OBJECT('id',p.ID_Prospecto,'name',COALESCE(p.Nombre_Contacto,''),'phone',COALESCE(p.Telefono,''),'business',COALESCE(r.Nombre,''),'businessName',COALESCE(p.Nombre_Negocio,''),'notes',COALESCE(p.Notas,''),'stage',COALESCE(e.Nombre,''),
         'tags',(SELECT COALESCE(JSON_ARRAYAGG(t.Nombre),JSON_ARRAY()) FROM xsoft.t_emp_ProspectoEtiquetaRelacion rel JOIN xsoft.t_emp_ProspectoEtiqueta t ON t.ID_ProspectoEtiqueta=rel.ID_ProspectoEtiqueta WHERE rel.ID_Prospecto=p.ID_Prospecto AND t.ID_Empresa=1 AND t.ID_UsuarioAmbito=405 AND t.activo=1),
         'workflowTag',(SELECT IF(COUNT(*)=1,MIN(t.Nombre),NULL) FROM xsoft.t_emp_ProspectoEtiquetaRelacion rel JOIN xsoft.t_emp_ProspectoEtiqueta t ON t.ID_ProspectoEtiqueta=rel.ID_ProspectoEtiqueta WHERE rel.ID_Prospecto=p.ID_Prospecto AND t.ID_Empresa=1 AND t.ID_UsuarioAmbito=405 AND t.activo=1 AND t.Nombre IN (\(stageNamesSQL))))
         FROM xsoft.t_emp_Prospecto p LEFT JOIN xsoft.t_mae_Rubro r ON r.ID_Rubro=p.ID_Rubro
@@ -139,7 +141,7 @@ public struct DirectSalesDatabase {
         } catch {
             guard error.localizedDescription.hasPrefix("Falta un permiso") else { throw error }
             let fallback = """
-            SELECT JSON_OBJECT('id',p.ID_Prospecto,'name',COALESCE(p.Nombre_Contacto,''),'phone',COALESCE(p.Telefono,''),'business',COALESCE(r.Nombre,''),'stage',COALESCE(e.Nombre,''))
+            SELECT JSON_OBJECT('id',p.ID_Prospecto,'name',COALESCE(p.Nombre_Contacto,''),'phone',COALESCE(p.Telefono,''),'business',COALESCE(r.Nombre,''),'businessName',COALESCE(p.Nombre_Negocio,''),'notes',COALESCE(p.Notas,''),'stage',COALESCE(e.Nombre,''))
             FROM xsoft.t_emp_Prospecto p LEFT JOIN xsoft.t_mae_Rubro r ON r.ID_Rubro=p.ID_Rubro
             LEFT JOIN xsoft.t_emp_ProspectoEstado e ON e.ID_ProspectoEstado=p.ID_ProspectoEstado
             WHERE p.ID_Usuario=405 AND p.Activo=1 ORDER BY COALESCE(p.fecha_update,p.fecha_insert) DESC,p.ID_Prospecto DESC LIMIT 100;
@@ -224,4 +226,47 @@ public struct DirectSalesDatabase {
         struct Result: Decodable { var id: Int }
         guard try rows(check, as: Result.self).first?.id == databaseID else { throw WorkflowError.blocked("La clasificación quedó pendiente de verificar en la BD.") }
     }
+    /// Append a versioned state summary, preserving existing notes and numeric CRM stage.
+    /// An uncertain retry uses the same event; only verified notes + history confirm success.
+    public func recordSummary(databaseID: Int, expectedPhone: String, summary: ConversationSummary, credentials: DatabaseCredentials) async throws {
+        guard databaseID > 0, WorkflowEngine.validPhone(expectedPhone), !summary.text.isEmpty, summary.text.count <= 2000,
+              summary.sourceFingerprint.count == 64, summary.sourceFingerprint.allSatisfy({ $0.isHexDigit }),
+              !summary.text.contains("[workflow-sales-summary:"), !summary.text.contains("[/workflow-sales-summary]") else { throw WorkflowError.blocked("Falta un resumen válido o una identidad verificada.") }
+        try await test(credentials)
+        let phone = Self.literal(expectedPhone), comment = Self.literal(summary.notesBlock)
+        let prefix = Self.literal("[workflow-sales-summary:" + summary.eventID.uuidString.lowercased() + ";%")
+        let lock = Self.literal("workflow-sales-summary-\(databaseID)")
+        struct Check: Decodable { let notes: String }
+        let before = try await runner.execute("SELECT JSON_OBJECT('notes',COALESCE(Notas,'')) FROM xsoft.t_emp_Prospecto WHERE ID_Prospecto=\(databaseID) AND ID_Usuario=405 AND Activo=1 AND REGEXP_REPLACE(COALESCE(Telefono,''),'[^0-9]','')=\(phone) LIMIT 1;", credentials: credentials)
+        guard let current = try rows(before, as: Check.self).first else { throw WorkflowError.blocked("La ficha no coincide con el teléfono y vendedor esperados.") }
+        if let newer = ConversationSummary.latest(in: current.notes), newer.eventID != summary.eventID, newer.updatedAt > summary.updatedAt {
+            throw WorkflowError.blocked("Existe un resumen más reciente en la BD. Revisá la ficha antes de guardar este contexto.")
+        }
+        let expectedNotesHash = Self.literal(digest(Data(current.notes.utf8)))
+        let sql = """
+        SET SESSION max_statement_time=12;
+        SET @locked=GET_LOCK(\(lock),5);
+        START TRANSACTION;
+        SELECT ID_Prospecto FROM xsoft.t_emp_Prospecto WHERE ID_Prospecto=\(databaseID) AND ID_Usuario=405 FOR UPDATE;
+        INSERT INTO xsoft.t_emp_ProspectoSeguimiento (ID_Prospecto,Comentarios,ID_EstadoProspecto,fecha_insert,usuario_insert)
+        SELECT p.ID_Prospecto,\(comment),p.ID_ProspectoEstado,CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','-03:00'),'vendedor'
+        FROM xsoft.t_emp_Prospecto p WHERE p.ID_Prospecto=\(databaseID) AND p.ID_Usuario=405 AND p.Activo=1
+        AND REGEXP_REPLACE(COALESCE(p.Telefono,''),'[^0-9]','')=\(phone) AND @locked=1
+        AND SHA2(COALESCE(p.Notas,''),256)=\(expectedNotesHash)
+        AND NOT EXISTS(SELECT 1 FROM xsoft.t_emp_ProspectoSeguimiento WHERE ID_Prospecto=\(databaseID) AND Comentarios LIKE \(prefix));
+        SET @added=ROW_COUNT();
+        UPDATE xsoft.t_emp_Prospecto SET Notas=CONCAT(\(comment),CHAR(10),COALESCE(Notas,'')),
+        fecha_update=CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','-03:00'),usuario_update='vendedor'
+        WHERE ID_Prospecto=\(databaseID) AND ID_Usuario=405 AND Activo=1
+        AND REGEXP_REPLACE(COALESCE(Telefono,''),'[^0-9]','')=\(phone) AND @locked=1 AND @added=1
+        AND SHA2(COALESCE(Notas,''),256)=\(expectedNotesHash);
+        COMMIT;
+        DO RELEASE_LOCK(\(lock));
+        """
+        _ = try await runner.execute(sql, credentials: credentials)
+        let output = try await runner.execute("SELECT JSON_OBJECT('notes',COALESCE(p.Notas,'')) FROM xsoft.t_emp_Prospecto p WHERE p.ID_Prospecto=\(databaseID) AND p.ID_Usuario=405 AND p.Activo=1 AND REGEXP_REPLACE(COALESCE(p.Telefono,''),'[^0-9]','')=\(phone) AND LOCATE(\(comment),COALESCE(p.Notas,''))>0 AND EXISTS(SELECT 1 FROM xsoft.t_emp_ProspectoSeguimiento s WHERE s.ID_Prospecto=p.ID_Prospecto AND s.Comentarios=\(comment)) LIMIT 1;", credentials: credentials)
+        guard let check = try rows(output, as: Check.self).first, let stored = ConversationSummary.latest(in: check.notes),
+              stored.eventID == summary.eventID, stored.text == summary.text else { throw WorkflowError.blocked("El resumen quedó pendiente de verificar, o hay un resumen más reciente en la BD.") }
+    }
+
 }

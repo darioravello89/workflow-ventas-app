@@ -58,6 +58,10 @@ public struct Prospect: Codable, Identifiable, Equatable {
     public var objections: String = "Sin objeciones documentadas"
     public var commitments: String = "Sin acuerdos documentados"
     public var commercialState: String = "Sin revalidar en XPortal"
+    public var databaseNotes: String?
+    public var businessName: String?
+    public var conversationSummary: ConversationSummary?
+    public var databaseSummaryEventID: UUID?
     public var databaseTags: [String]?
     public var salesStage: SalesStage?
     public var salesStageAutomatic: Bool?

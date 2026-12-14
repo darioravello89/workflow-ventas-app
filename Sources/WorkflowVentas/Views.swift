@@ -101,11 +101,11 @@ struct ProspectRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
-                Text(prospect.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                Text(prospect.displayTitle).font(.system(size: 17, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
                 if let stage = prospect.salesStage { SalesStageBadge(stage: stage, compact: true) }
             }
-            Text(prospect.lastConversationMessage?.text ?? "Sin mensajes").font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+            Text(prospect.conversationSummary?.text ?? prospect.lastConversationMessage?.text ?? "Sin mensajes").font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
         }.padding(.horizontal, 12).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
             .background(model.selectedID == prospect.id ? accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle())
     }
@@ -138,6 +138,7 @@ struct ConversationView: View {
                         InfoLine(title: "Identidad", value: "\(prospect.id)\n\(prospect.phone.isEmpty ? "Sin teléfono real" : prospect.phone)")
                         Text(prospect.demo ? "Identidad ficticia" : (prospect.verified ? "Teléfono verificado" : "Identidad sin verificar")).font(.system(size: 14)).foregroundStyle(.secondary)
                         InfoLine(title: "Producto", value: prospect.product ?? "Por confirmar")
+                        if let notes = prospect.databaseNotes, !notes.isEmpty { DisclosureGroup("Notas de XPortal") { Text(notes).font(.system(size: 14)).textSelection(.enabled) } }
                         InfoLine(title: "Objeciones", value: prospect.objections)
                         InfoLine(title: "Compromisos", value: prospect.commitments)
                         HStack { Text("Estado de Ventas: " + (prospect.salesStage?.title ?? "Sin clasificar")); Spacer(); Button("Clasificar") { classifying = true } }

@@ -21,3 +21,9 @@ Las pruebas usan DOM y destinatarios ficticios. No se hizo un envío a prospecto
 ## Límites
 
 Los borradores y el contexto mostrado siguen siendo locales, sin IA generativa ni transcripción automática. Las indicaciones por contacto se conservan localmente como guía humana, también al regenerar. Campañas, persistencia de indicaciones en BD y la experiencia equivalente en el celular tienen trabajo pendiente. No se desplegó backend ni app móvil como parte de este cambio.
+
+## Corrección de contexto · 0.5.1
+
+El último mensaje aislado se reemplazó por un resumen local del caso. Se reconocen minimarkets, respuestas explícitas de rubro y derivaciones de llamadas. La coordinación con un tercero no completa el nombre del contacto ni confirma un cierre o llamada realizada. Si el caso avanzado no admite una respuesta local clara, el borrador queda vacío para revisión, conservando las ediciones humanas.
+
+El resumen tiene origen, huella del historial y evento estable. Un refresco sin cambios de estado conserva el mismo evento y no agrega otra nota. Las correcciones manuales no se pisan con nuevas lecturas. Las escrituras en Notas e historial son transaccionales, verifican ID/teléfono/vendedor y conservan datos ajenos. La comparación de notas evita sobreescribir cambios concurrentes y se rechaza un resumen con fecha anterior a otro existente. La confirmación exige releer el bloque y el historial. No se probó una escritura de resumen en producción sin la sesión de vendedor disponible; las pruebas usan MariaDB descartable.

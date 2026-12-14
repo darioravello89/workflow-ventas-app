@@ -59,12 +59,21 @@ struct FocusedConversationView: View {
     @EnvironmentObject var model: AppModel
     let prospect: Prospect
     @State private var transcript = false
+    @State private var editingSummary = false
     private var guidance: [AssistanceRequest] { (model.data.assistanceRequests ?? []).filter { $0.prospectID == prospect.id } }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 HStack(spacing: 12) {
-                    Text(prospect.name).font(.system(size: 25, weight: .bold)).lineLimit(2)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(prospect.displayTitle).font(.system(size: 25, weight: .bold)).lineLimit(2)
+                        if let id = prospect.databaseProspectID {
+                            Text("Prospecto #\(id)").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+                        }
+                        if prospect.hasKnownContactName && !prospect.business.isEmpty {
+                            Text(prospect.business).font(.system(size: 15)).foregroundStyle(.secondary)
+                        }
+                    }
                     if let stage = prospect.salesStage { SalesStageBadge(stage: stage) }
                     Text(prospect.responseState.title).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 6)
                         .foregroundStyle(prospect.responseState == .unanswered ? Color(red: 0.65, green: 0.26, blue: 0.03) : .secondary)
@@ -72,15 +81,30 @@ struct FocusedConversationView: View {
                     Spacer(minLength: 0)
                 }
                 Divider()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Lo último de la conversación").font(.system(size: 18, weight: .semibold))
-                    if let last = prospect.lastConversationMessage {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(last.incoming ? "El contacto escribió:" : "Tu última respuesta:").font(.system(size: 14)).foregroundStyle(.secondary)
-                            Text(last.text).font(.system(size: 18)).lineLimit(4).textSelection(.enabled)
-                            Button("Ver conversación") { transcript.toggle() }.buttonStyle(.plain).foregroundStyle(accent)
-                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.gray.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Estado de la conversación").font(.system(size: 18, weight: .semibold))
+                        Spacer()
+                        Button { editingSummary = true } label: { Image(systemName: "pencil") }.buttonStyle(.plain).help("Corregir resumen")
+                        Button { model.refreshContextSummary(prospect.id) } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).help("Actualizar resumen desde el historial (reglas locales)")
+                        Image(systemName: "sparkles").foregroundStyle(.tertiary).help("Hacer resumen con IA de la conversación · pendiente de configurar IA").accessibilityLabel("Resumen con IA pendiente de configurar")
                     }
+                    if let summary = prospect.conversationSummary {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(summary.text).font(.system(size: 18)).textSelection(.enabled)
+                            HStack {
+                                Text(summary.origin == .localRules ? "Contexto local · sin IA" : "Resumen revisado").font(.system(size: 13)).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Ver conversación") { transcript.toggle() }.buttonStyle(.plain).foregroundStyle(accent)
+                            }
+                            if (summary.checkedFingerprint ?? summary.sourceFingerprint) != ConversationContext(prospect).fingerprint {
+                                Text("Llegaron novedades. Actualizá o revisá el resumen guardado.").font(.system(size: 14)).foregroundStyle(.orange)
+                            }
+                            Text(prospect.databaseSummaryEventID == summary.eventID ? "Verificado en notas de XPortal" : prospect.databaseProspectID == nil ? "Guardado en esta Mac · falta vincular la ficha de BD" : "Guardado en esta Mac · pendiente de verificar en notas de la BD")
+                                .font(.system(size: 13)).foregroundStyle(.secondary)
+                            if let problem = model.summaryProblems[prospect.id] { Text(problem).font(.system(size: 13)).foregroundStyle(.orange) }
+                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.gray.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+                    } else { Text("Preparando el contexto desde el historial observado…").foregroundStyle(.secondary) }
                 }
                 if prospect.contactSuppressed { Notice(text: "No contactar. El envío está bloqueado.", symbol: "hand.raised", color: .red) }
                 if let date = prospect.notBefore, date > Date() { Notice(text: "Esperar hasta \(Cordoba.display(date)).", symbol: "calendar", color: .orange) }
@@ -108,6 +132,24 @@ struct FocusedConversationView: View {
                     }.padding(.top, 12)
                 }
             }.padding(30).frame(maxWidth: 1000, alignment: .leading).frame(maxWidth: .infinity)
-        }
+        }.sheet(isPresented: $editingSummary) { ConversationSummaryEditor(prospect: prospect).environmentObject(model) }
+    }
+}
+struct ConversationSummaryEditor: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) var dismiss
+    let prospect: Prospect
+    @State private var text: String
+    init(prospect: Prospect) { self.prospect = prospect; _text = State(initialValue: prospect.conversationSummary?.text ?? "") }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Resumen del estado").font(.title2.bold())
+            TextEditor(text: $text).font(.system(size: 18)).frame(height: 200).padding(10).overlay(RoundedRectangle(cornerRadius: 7).stroke(.quaternary))
+            Text("Se conserva el historial de notas existente. El guardado en la BD se confirma después de releerlo; si no hay conexión o ficha vinculada, queda pendiente en esta Mac.").font(.system(size: 14)).foregroundStyle(.secondary)
+            HStack { Button("Cancelar") { dismiss() }; Spacer(); Button("Guardar resumen") {
+                model.error = nil; model.saveContextSummary(prospect.id, text: text)
+                if model.error == nil { dismiss() }
+            }.buttonStyle(.borderedProminent).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text.count > 2000) }
+        }.padding(26).frame(width: 590)
     }
 }

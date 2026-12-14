@@ -35,6 +35,7 @@ import WorkflowCore
     @Published var databaseBusy = false
     @Published var databaseSaved = false
     @Published var databaseTagsAvailable = false
+    @Published var summaryProblems: [String: String] = [:]
     @Published var sessionPersistenceNote = ""
     private var databaseLinkCursor = 0
     private var lastDatabaseSync = Date.distantPast
@@ -199,6 +200,7 @@ import WorkflowCore
             }
             try engine.importDatabaseProspects(rows)
             try engine.classifyObservedConversations()
+            try engine.refreshConversationSummaries()
             try engine.refreshUntouchedSuggestions()
             // Persisted event IDs reconcile uncertain responses before another insert.
             for p in engine.workspace.prospects.filter({ page.tagsAvailable && !$0.demo && $0.databaseProspectID != nil && $0.salesStageEventID != nil && $0.salesStageEventID != $0.databaseStageEventID }).prefix(10) {
@@ -207,6 +209,14 @@ import WorkflowCore
                     try await database.recordStage(databaseID: id, expectedPhone: p.phone, eventID: event, stage: stage, reason: p.salesStageReason ?? "", credentials: credentials)
                     try engine.confirmDatabaseStage(p.id, eventID: event)
                 }catch{pendingIssues+=1}
+            }
+            for p in engine.workspace.prospects.filter({ !$0.demo && $0.verified && $0.databaseProspectID != nil && $0.conversationSummary != nil && $0.conversationSummary?.eventID != $0.databaseSummaryEventID }).prefix(10) {
+                guard let id = p.databaseProspectID, let summary = p.conversationSummary else { continue }
+                do {
+                    try await database.recordSummary(databaseID: id, expectedPhone: p.phone, summary: summary, credentials: credentials)
+                    try engine.confirmDatabaseSummary(p.id, eventID: summary.eventID)
+                    summaryProblems[p.id] = nil
+                } catch { pendingIssues += 1; summaryProblems[p.id] = error.localizedDescription }
             }
             data = engine.workspace
             databaseStatus = "BD conectada · \(rows.count) fichas recientes" + (rows.count == 100 ? " · lectura parcial" : "")
@@ -222,6 +232,14 @@ import WorkflowCore
         try engine.linkDatabase(p.id, databaseID: id, expectedPhone: p.phone, name: name, business: business.name)
         data = engine.workspace
         databaseStatus = "Prospecto #\(id) registrado y verificado en la BD"
+    }
+    func refreshContextSummary(_ id: String) {
+        run { try $0.refreshConversationSummary(id) }
+        if databaseConfigured { Task { await syncDatabase() } }
+    }
+    func saveContextSummary(_ id: String, text: String) {
+        run { try $0.editConversationSummary(id, text: text) }
+        if databaseConfigured { Task { await syncDatabase() } }
     }
     func approveAndSend() async {
         guard !sendingBusy, let engine, let storage, let draft = currentDraft else { return }
@@ -304,7 +322,7 @@ import WorkflowCore
                 if lastVerified == nil || input.observedAt > lastVerified! { lastVerified = input.observedAt }
             } catch {continue}
         }
-        do {try engine.enrichObservedContacts();try engine.classifyObservedConversations();try engine.refreshUntouchedSuggestions()}
+        do {try engine.enrichObservedContacts();try engine.classifyObservedConversations();try engine.refreshConversationSummaries();try engine.refreshUntouchedSuggestions()}
         catch {self.error="No se pudo completar la clasificación local: " + error.localizedDescription}
         data=engine.workspace
         if selected == nil || selected?.demo == true,let first=prospects.first{selectedID=first.id}

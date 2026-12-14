@@ -55,7 +55,7 @@ struct MainView: View {
                     if model.section=="Integraciones" {SettingsView()}
                     else if model.section=="Envíos e historial" {HistoryView()}
                     else if let p=model.selected {
-                        HStack(spacing:0) {ConversationView(prospect:p).id(p.id);Divider();DraftView(prospect:p).id(p.id).frame(width:355)}
+                        HStack(spacing:0) {ConversationView(prospect:p).id(p.id);Divider();DraftView(prospect:p).id(p.id).frame(width:410)}
                     } else {
                         VStack(spacing:16) {
                             Text("Conectá tus canales de Ventas").font(.title2.bold())
@@ -66,6 +66,7 @@ struct MainView: View {
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.white,in:RoundedRectangle(cornerRadius:10)).clipShape(RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(Color.gray.opacity(0.18)))
             }.padding(18).background(Color(red:0.945,green:0.96,blue:0.985))
         }.tint(accent).preferredColorScheme(.light)
+        .onChange(of:model.selectedID){_,_ in model.requestSelectedRefresh()}
         .sheet(isPresented:$adding) {ImportView().environmentObject(model)}
         .sheet(isPresented:$model.showConnection) {ConnectionView().environmentObject(model)}
         .alert("No se pudo completar la acción",isPresented:Binding(get:{model.error != nil},set:{if !$0 {model.error=nil}})) {Button("Entendido") {model.error=nil}} message:{Text(model.error ?? "")}
@@ -112,14 +113,19 @@ struct ConversationView: View {
                 if prospect.demo { Text("Demostración · sin envíos reales").font(.system(size: 14)).foregroundStyle(.orange) }
                 if prospect.contactSuppressed { Notice(text: "No contactar. Envío bloqueado.", symbol: "hand.raised", color: .red) }
                 if let notBefore = prospect.notBefore, notBefore > Date() { Notice(text: "Esperar hasta \(Cordoba.display(notBefore)).", symbol: "calendar", color: .orange) }
-                VStack(alignment: .leading, spacing: 8) {
+                if !prospect.need.isEmpty && !prospect.need.hasPrefix("Consulta recibida por") {VStack(alignment: .leading, spacing: 8) {
                     Text("Qué necesita").font(.system(size: 17, weight: .semibold))
                     Text(prospect.need.isEmpty ? "Necesidad por confirmar" : prospect.need).font(.system(size: 17))
-                }
+                }}
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Último mensaje recibido").font(.system(size: 17, weight: .semibold))
-                    if let m = prospect.messages.last(where: \.incoming) { MessageBubble(message: m, name: prospect.name) }
-                    else { Text("Todavía no se cargó el historial.").foregroundStyle(.secondary) }
+                    Text("Últimos mensajes").font(.system(size: 18, weight: .semibold))
+                    Text("Revisión automática · cada 10 s, salvo pausa").font(.system(size:14)).foregroundStyle(.secondary)
+                    if prospect.sourceID != nil {
+                        Text("Leído: \(Cordoba.display(prospect.syncedAt))").font(.system(size:14)).foregroundStyle(.secondary)
+                        if Date().timeIntervalSince(prospect.syncedAt)>30 {Text("Buscando una lectura más reciente…").font(.system(size:15)).foregroundStyle(.orange)}
+                    }
+                    ForEach(Array(prospect.messages.suffix(3))) {m in MessageBubble(message:m,name:prospect.name,compact:true)}
+                    if prospect.messages.isEmpty {Text("Esperando la lectura del chat…").foregroundStyle(.secondary)}
                 }
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 5) {
@@ -183,11 +189,13 @@ struct ConversationView: View {
 struct MessageBubble: View {
     let message: ChatMessage
     let name: String
+    var compact = false
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(message.text).textSelection(.enabled)
-            Text("\(message.incoming ? name : "Ventas") · \(Cordoba.display(message.date))").font(.system(size: 13)).foregroundStyle(.secondary)
-        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+            Text(message.incoming ? "Cliente" : "Vos").font(.system(size:14,weight:.semibold)).foregroundStyle(message.incoming ? Color.primary : accent)
+            Text(message.text).font(.system(size:17)).lineLimit(compact ? 5 : nil).textSelection(.enabled)
+            Text(Cordoba.display(message.date)).font(.system(size:14)).foregroundStyle(.secondary)
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(message.incoming ? Color(nsColor: .controlBackgroundColor) : accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 struct InfoLine: View { let title: String; let value: String; var body: some View { VStack(alignment: .leading, spacing: 3) { Text(title).font(.system(size: 14)).foregroundStyle(.secondary); Text(value.isEmpty ? "Sin documentar" : value).font(.system(size: 16)).textSelection(.enabled) } } }
@@ -200,29 +208,40 @@ struct DraftView: View {
     @State private var linkURL = ""
     @State private var addingLink = false
     @State private var assistanceKind: String?
+    @State private var writing = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Respuesta sugerida").font(.title3.bold())
+                Text("Qué responder").font(.system(size:20,weight:.bold))
                 if let d = model.currentDraft {
-                    Text(d.state.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(accent)
-                    if d.stale { Notice(text: "Hay mensajes nuevos. Actualizá la respuesta sugerida antes de aprobar.", symbol: "exclamationmark.triangle", color: .orange) }
-                    TextEditor(text: Binding(get: { d.text }, set: { text in model.run { try $0.edit(d.id, text: text) } }))
-                        .font(.system(size: 17)).frame(height: 210).padding(8).background(.background, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft)
+                    Text(d.state == .draft ? "Borrador editable · todavía no enviado" : d.state.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(accent)
+                    if d.stale {Notice(text:"Llegaron mensajes nuevos. Tu texto se conservó; revisá el chat antes de usarlo.",symbol:"exclamationmark.triangle",color:.orange)}
+                    if d.text.isEmpty && !writing {
+                        Text(d.objective).font(.system(size:18)).foregroundStyle(.secondary).padding(.vertical,12)
+                        Button("Escribir un mensaje") {writing=true}
+                        if d.objective.contains("audio") {Button("Abrir mensaje original") {model.openOriginal(prospect)}}
+                    } else {
+                        Text("Este es el mensaje propuesto para el contacto. Podés editarlo.").font(.system(size:16)).foregroundStyle(.secondary)
+                        TextEditor(text: Binding(get: { d.text }, set: { text in model.run { try $0.edit(d.id, text: text) } }))
+                            .font(.system(size: 18)).frame(height: 220).padding(10).background(.background, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary)).disabled(d.state != .draft)
+                    }
                     if d.state == .draft {
-                        Button { do { review = try model.engine?.review(d.id) } catch { model.error = error.localizedDescription } } label: { Label(prospect.demo ? "Revisar simulación" : "Revisar y aprobar", systemImage: "checkmark.shield").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(d.stale || prospect.contactSuppressed)
-                        if !prospect.demo,prospect.sourceID != nil {
+                        if !d.text.isEmpty {Button { do { review = try model.engine?.review(d.id) } catch { model.error = error.localizedDescription } } label: { Label(prospect.demo ? "Revisar simulación" : "Revisar y aprobar", systemImage: "checkmark.shield").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).controlSize(.large).disabled(d.stale || prospect.contactSuppressed)}
+                        if !prospect.demo,prospect.sourceID != nil,!d.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Button("Pedir aprobación en el celular") {Task {await model.publishCurrentReview()}}.disabled(model.remoteBusy || d.stale)
                             if let remote=model.data.remoteReviews?.last(where:{$0.review.draftID==d.id}) {
                                 Text(remote.state=="pending" ? "Pendiente en XPortal Mobile" : remote.state=="publishing" ? "Publicación por comprobar" : remote.state=="changes_requested" ? "Cambios pedidos: \(remote.comment ?? "")" : remote.state).font(.system(size:14)).foregroundStyle(.secondary)
                             }
                         }
-                        HStack {
+                        DisclosureGroup("Cambiar la propuesta") {HStack {
                             Button("Cambiar enfoque") { assistanceKind = "Cambiar enfoque" }
                             Button("Pedir una skill") { assistanceKind = "Solicitar skill" }
-                        }
-                        if d.stale { Button("Actualizar respuesta") { model.run { try $0.regenerate(prospect.id) } } }
+                        }}
+                        if d.stale {HStack {
+                            Button("Conservar mi texto") {model.run{try $0.keepEditedReply(d.id)}}
+                            Button("Nueva sugerencia") {model.run{try $0.regenerate(prospect.id)}}
+                        }}
                     } else if let op = model.currentOperation, op.review.draftID == d.id { OperationView(operation: op) }
                     if [.sent, .discarded, .failed].contains(d.state) { Button("Preparar otra respuesta") { model.run { try $0.regenerate(prospect.id) } } }
                     DisclosureGroup("Material (\(d.attachments.count) archivos · \(d.sources.count) enlaces)") {

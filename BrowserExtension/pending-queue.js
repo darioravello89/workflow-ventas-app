@@ -12,6 +12,7 @@
         if(!item) { item={key:row.key,signature,seenAt:now,readAt:0,retryAt:0,attempts:0};this.items.push(item); }
         else if(item.signature!==signature) {item.signature=signature;item.readAt=0;item.retryAt=0;item.attempts=0;}
         item.unread=!!row.unread;item.seenAt=now;
+        if(Number.isFinite(row.scrollAt))item.scrollAt=row.scrollAt;
       }
       if(this.items.length>2000)this.items.sort((a,b)=>a.seenAt-b.seenAt).splice(0,this.items.length-2000);
     }

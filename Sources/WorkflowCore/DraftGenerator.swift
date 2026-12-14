@@ -11,6 +11,8 @@ public enum DraftGenerator {
         var objective: String
         if p.contactSuppressed {
             text = ""; objective = "No contactar. Se respeta el pedido registrado."
+        } else if p.messages.last?.incoming == false && !(p.nextFollowUp.map{$0<=Date()} ?? false) {
+            text="";objective="Ya respondiste. Ahora esperamos la respuesta del contacto."
         } else if last.hasPrefix("[mensaje sin texto:") {
             text="";objective="Hay un audio o archivo pendiente de revisar. Abrí el mensaje original antes de preparar una respuesta."
         } else if ["no me escribas", "no me contactes", "no me contacten"].contains(where:last.contains) {

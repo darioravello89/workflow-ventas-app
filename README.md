@@ -1,8 +1,8 @@
 # Workflow Ventas para macOS
 
-La version 0.4.4 incorpora [lectura automatica de conversaciones pendientes](docs/pending-reader.md), clasificacion y altas con datos minimos explicitos. Los envios requieren aprobacion.
+La version 0.4.5 incorpora [lectura automatica de conversaciones pendientes](docs/pending-reader.md), clasificacion y altas con datos minimos explicitos. Los envios requieren aprobacion.
 
-Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.4.4: recorrido automático de WhatsApp Ventas, conexión de prospectos con vendedor, altas con datos explícitos y estados comerciales. La contraseña de BD debe configurarse en la app; la aprobación móvil sigue pendiente del backend. El envío continúa asistido.** Las fichas de demostración se muestran solo al habilitarlas en Configuración. No usa la sesión de ChatGPT/Codex como backend.
+Aplicación nativa de XSoft para revisar conversaciones, editar propuestas, aprobar una revisión exacta y registrar su resultado. **Versión 0.4.5: recorrido automático de WhatsApp Ventas, conexión de prospectos con vendedor, altas con datos explícitos y estados comerciales. La contraseña de BD debe configurarse en la app; la aprobación móvil sigue pendiente del backend. El envío continúa asistido.** Las fichas de demostración se muestran solo al habilitarlas en Configuración. No usa la sesión de ChatGPT/Codex como backend.
 
 ## Instalar en esta Mac
 

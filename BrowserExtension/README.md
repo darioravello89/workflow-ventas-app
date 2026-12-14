@@ -1,4 +1,4 @@
-# Conector de WhatsApp Ventas 0.4.4
+# Conector de WhatsApp Ventas 0.4.5
 
 Extension MV3 local, con nativeMessaging, storage y acceso exclusivo a WhatsApp Web. No lee cookies, no usa APIs internas ni envia mensajes. La cola navega la bandeja activa para leer conversaciones y verificar contactos.
 
@@ -10,7 +10,7 @@ Extension MV3 local, con nativeMessaging, storage y acceso exclusivo a WhatsApp 
 4. Dejar WhatsApp Ventas abierto. Volver a la app: el lector recorre los chats cuando WhatsApp no esta en uso. No hace falta abrir cada conversacion.
 5. Tras actualizar, recargar la extension una vez y actualizar la pestana de WhatsApp.
 
-El recorrido se pausa ante foco de WhatsApp, interaccion reciente, busqueda o borradores. Puede marcar mensajes como leidos al abrirlos. Conserva una cola local y reintenta errores con espera creciente. Una sola pestana emparejada puede recorrer la bandeja. La app tiene un interruptor para pausarlo.
+El recorrido se pausa ante interaccion reciente, busqueda o borradores. El foco sin actividad no lo bloquea. Puede marcar mensajes como leidos al abrirlos. Conserva una cola local y reintenta errores con espera creciente. Una sola pestana emparejada puede recorrer la bandeja. La app tiene un interruptor para pausarlo.
 
 ## Alcance y verificacion
 

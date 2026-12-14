@@ -165,6 +165,14 @@ public protocol VerifiedTransport {
             w.drafts.append(DraftGenerator.generate(for: p, guidance: guidance))
         }
     }
+    public func keepEditedReply(_ draftID:UUID) throws {
+        let d=try draft(draftID),p=try prospect(d.prospectID)
+        guard !locked(draftID),d.state == .draft,!p.contactSuppressed,(p.demo||p.verified)else{throw WorkflowError.blocked("No se puede actualizar este borrador: revisá la identidad o la operación pendiente.")}
+        try commit(draftID.uuidString,"Texto conservado con el contexto actualizado; requiere nueva revisión") { w in
+            guard let i=w.drafts.firstIndex(where:{$0.id==draftID})else{return}
+            w.drafts[i].conversationVersion=p.version;w.drafts[i].revision+=1;w.drafts[i].stale=false
+        }
+    }
     public func incoming(_ id: String, text: String) throws {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         try commit(id, "Historial actualizado manualmente; revisiones anteriores desactualizadas") { w in

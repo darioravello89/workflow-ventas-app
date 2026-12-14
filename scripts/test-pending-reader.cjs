@@ -30,17 +30,22 @@ async function scannerFixture(options={}){
   async captureNow(){imports.push(current);return{ok:!options.nativeFailure};},rememberPhone:()=>true};
  const context={document,globalThis:null,Date:class extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}},
   setInterval:()=>{},setTimeout:fn=>{now+=1500;if(options.interrupt&&clicks.length)listeners.keydown({isTrusted:true});fn();},
-  chrome:{storage:{local:{get:async()=>stored,set:async v=>Object.assign(stored,v)}},runtime:{sendMessage:async m=>m.type==='reader-status'?{ok:true,enabled:!options.disabled}:{ok:true}}},XSoftSalesReader:reader};
+  chrome:{storage:{local:{get:async()=>stored,set:async v=>Object.assign(stored,v)}},runtime:{sendMessage:async m=>m.type==='reader-status'?{ok:true,enabled:!options.disabled,focusPhone:options.focusPhone}:{ok:true}}},XSoftSalesReader:reader};
  delete context.globalThis;vm.createContext(context);vm.runInContext(queueCode,context);vm.runInContext(fs.readFileSync('BrowserExtension/pending-chats.js','utf8'),context);
  for(let i=0;i<12;i++)await Promise.resolve();
- return{async tick(){now+=60000;await context.XSoftPendingScanner.tick();},clicks,imports,stored,status:()=>context.XSoftPendingScanner.status()};
+ return{async tick(delta=60000){now+=delta;if(options.recentInput)listeners.keydown({isTrusted:true});await context.XSoftPendingScanner.tick();},clicks,imports,stored,status:()=>context.XSoftPendingScanner.status()};
 }
 test('background reader imports two chats without user opening either',async()=>{
  const f=await scannerFixture();await f.tick();await f.tick();assert.equal(f.imports.length,2);assert.notEqual(f.imports[0],f.imports[1]);
  assert.equal(f.stored.salesPendingQueue.items.filter(i=>i.readAt).length,2);
 });
-test('reader pauses for focus, drafts and disabled pairing before navigation',async()=>{
- for(const options of [{focused:true},{draft:true},{disabled:true}]){const f=await scannerFixture(options);await f.tick();assert.equal(f.clicks.length,0);assert.equal(f.imports.length,0);}
+test('reader pauses for interaction, drafts and disabled pairing before navigation',async()=>{
+ for(const options of [{recentInput:true},{draft:true},{disabled:true}]){const f=await scannerFixture(options);await f.tick();assert.equal(f.clicks.length,0);assert.equal(f.imports.length,0);}
+});
+test('an idle focused page does not prevent automatic processing',async()=>{const f=await scannerFixture({focused:true});await f.tick();assert.equal(f.imports.length,1);});
+test('the selected conversation is refreshed again even after its queue item was completed',async()=>{
+ const f=await scannerFixture({focusPhone:'5491155550001'});await f.tick();await f.tick(5000);await f.tick(5000);
+ assert.equal(f.imports.length,3);assert.equal(f.imports[1],'+54 9 11 5555-0001');assert.equal(f.imports[2],'+54 9 11 5555-0001');
 });
 test('identity mismatch and user takeover prevent capture',async()=>{
  for(const options of [{wrongPhone:true},{interrupt:true}]){const f=await scannerFixture(options);await f.tick();assert.equal(f.imports.length,0);}

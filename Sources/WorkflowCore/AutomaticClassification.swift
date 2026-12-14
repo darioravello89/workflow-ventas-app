@@ -76,10 +76,14 @@ extension WorkflowEngine {
             let drafts = workspace.drafts.filter { $0.prospectID == p.id }
             let legacyText="\(GreetingPolicy.greeting(for:p.name)) Retomo lo que nos contaste. Querés que revisemos juntos el próximo paso?"
             let legacyTemplate=drafts.last.map{$0.text==legacyText && $0.objective.hasPrefix("Retomar la necesidad registrada sin repetir preguntas")} ?? false
-            guard let d = drafts.last, drafts.count == 1, d.stale,
+            guard let d = drafts.last, drafts.count == 1,
                   d.state == .draft, (d.revision == 1 || legacyTemplate), d.attachments.isEmpty, d.sources.isEmpty,
                   !workspace.operations.contains(where: { $0.review.prospectID == p.id }) else { continue }
-            try regenerate(p.id)
+            let marker="Indicación para tu edición: "
+            let guidance=d.objective.contains(marker) ? String(d.objective.components(separatedBy:marker).last ?? "") : ""
+            let fresh=DraftGenerator.generate(for:p,guidance:guidance)
+            guard d.stale || d.text != fresh.text else{continue}
+            try regenerate(p.id,guidance:guidance)
         }
     }
 }

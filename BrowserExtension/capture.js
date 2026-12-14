@@ -3,6 +3,8 @@
   'use strict';
   let timer;
   let remembered=null,capturing=false;
+  document.addEventListener?.('pointerdown',event=>{if(event.isTrusted&&event.target?.closest?.('#side [role="row"]'))remembered=null;},true);
+  document.addEventListener?.('keydown',event=>{if(event.isTrusted&&event.target?.closest?.('#side'))remembered=null;},true);
   function headerTitle(){const header=document.querySelector('#main header');const title=header?.querySelector('[data-testid="conversation-info-header-chat-title"]')?.textContent?.trim()||header?.querySelector('[title]')?.getAttribute('title')?.trim()||'';return title.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim();}
   function dateFromLabel(label) {
     const m=/\[(\d{1,2}):(\d{2})(?::\d{2})?,\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})\]/.exec(label||'');
@@ -55,7 +57,7 @@
   }
   async function publish(){if(capturing)return{ok:false};capturing=true;try{const snapshot=captureSnapshot();if(!snapshot)return{ok:false};return await chrome.runtime.sendMessage({type:'snapshot',snapshot});}catch{return{ok:false};}finally{capturing=false;}}
   function scrollToLatest(){const main=document.querySelector('#main');const nodes=main?.querySelectorAll('[data-id]');let node=nodes?.[nodes.length-1];for(let n=0;node&&node!==main&&n<12;node=node.parentElement,n++){if(node.scrollHeight>node.clientHeight+50&&/^(auto|scroll)$/.test(getComputedStyle(node).overflowY)){node.scrollTop=node.scrollHeight;return;}}}
-  globalThis.XSoftSalesReader={snapshot:captureSnapshot,title:headerTitle,busy:()=>capturing,scrollToLatest,
+  globalThis.XSoftSalesReader={snapshot:captureSnapshot,title:headerTitle,busy:()=>capturing,scrollToLatest,clearIdentity:()=>{remembered=null;},
     captureNow:publish,rememberPhone:(title,phone)=>{if(headerTitle()!==title||!/^\d{8,15}$/.test(phone))return false;remembered={title,phone};return true;}};
   new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(publish,1500);}).observe(document.body,{subtree:true,childList:true,characterData:true});
   setInterval(publish,15000);void publish();

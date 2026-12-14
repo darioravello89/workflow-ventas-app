@@ -25,11 +25,15 @@ import WorkflowCore
     @Published var databaseTagsAvailable = false
     @Published var sessionPersistenceNote = ""
     private var databaseLinkCursor = 0
+    private var lastDatabaseSync = Date.distantPast
+    private var lastAPISync = Date.distantPast
     private var databaseRestoreAllowed = true
     private(set) var databaseCredentials: DatabaseCredentials?
     let database = DirectSalesDatabase()
     let api: SalesAPI
     private var syncTask: Task<Void,Never>?
+    private var liveTask: Task<Void,Never>?
+    private var browserInboxSeen: [String:Date] = [:]
     private var syncing = false
     let storage: FileStorage?
     let engine: WorkflowEngine?
@@ -67,6 +71,12 @@ import WorkflowCore
                 try? await Task.sleep(nanoseconds:30_000_000_000)
             }
         }
+        liveTask=Task { [weak self] in
+            while !Task.isCancelled {
+                self?.ingestBrowserInbox();self?.requestSelectedRefresh()
+                try? await Task.sleep(nanoseconds:5_000_000_000)
+            }
+        }
     }
     func connect(username:String,password:String) async {
         connecting=true;defer{connecting=false}
@@ -82,8 +92,11 @@ import WorkflowCore
         syncing=true;defer{syncing=false}
         // Browser bridge is independent of network login.
         ingestBrowserInbox()
-        if databaseConfigured { await syncDatabase() }
+        requestSelectedRefresh()
+        if databaseConfigured && Date().timeIntervalSince(lastDatabaseSync)>=30 {lastDatabaseSync=Date();await syncDatabase()}
         guard api.signedIn else {connectionStatus=databaseConfigured ? databaseStatus : "WhatsApp local activo · XPortal sin conectar";return}
+        guard Date().timeIntervalSince(lastAPISync)>=30 else{return}
+        lastAPISync=Date()
         do {
             var page=1
             var unverified=0
@@ -108,6 +121,16 @@ import WorkflowCore
             data=engine.workspace
             mobileStatus=(data.remoteReviews ?? []).contains(where:{$0.state=="pending"}) ? "Hay revisiones pendientes en el celular" : "Bandeja actualizada"
         } catch {connectionStatus=databaseConfigured ? databaseStatus + " · aprobación móvil pendiente" : error.localizedDescription}
+    }
+    func requestSelectedRefresh() {
+        guard let storage else{return}
+        let url=storage.directory.appendingPathComponent("browser-reader-focus.json")
+        guard !showConnection,section != "Integraciones",section != "Envíos e historial",let p=selected,p.channel == .whatsapp,p.verified,!p.demo,WorkflowEngine.validPhone(p.phone)else{try? FileManager.default.removeItem(at:url);return}
+        do {
+            let value:[String:Any]=["phone":p.phone,"expiresAt":Date().addingTimeInterval(20).timeIntervalSince1970]
+            try JSONSerialization.data(withJSONObject:value).write(to:url,options:.atomic)
+            try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:url.path)
+        }catch{self.error="No se pudo pedir la actualización de este chat."}
     }
     func connectDatabase(_ credentials: DatabaseCredentials) async throws {
         guard !databaseBusy else { throw WorkflowError.blocked("La BD está ocupada. Esperá a que termine la operación actual.") }
@@ -213,13 +236,18 @@ import WorkflowCore
         } else {readerStatus="Lectura automática esperando WhatsApp"}
         let folder=storage.directory.appendingPathComponent("browser-inbox")
         guard let urls=try? FileManager.default.contentsOfDirectory(at:folder,includingPropertiesForKeys:nil) else{return}
-        for url in urls.filter({$0.pathExtension=="json"}).prefix(100) {
+        let changed=urls.filter{$0.pathExtension=="json"}.compactMap {url -> (URL,Date)? in
+            guard let values=try? url.resourceValues(forKeys:[.contentModificationDateKey]),let date=values.contentModificationDate,browserInboxSeen[url.path] != date else{return nil}
+            return(url,date)
+        }.sorted{$0.1>$1.1}
+        for (url,modified) in changed.prefix(30) {
             do {
                 let bytes=try Data(contentsOf:url)
                 guard bytes.count<1_000_000 else{continue}
                 let input=try SalesAPI.decoder().decode(InputConversation.self,from:bytes)
                 guard input.channel == .whatsapp,input.account=="Ventas" else{continue}
                 try engine.synchronize(input)
+                browserInboxSeen[url.path]=modified
                 if lastVerified == nil || input.observedAt > lastVerified! { lastVerified = input.observedAt }
             } catch {continue}
         }

@@ -1,4 +1,4 @@
-# Lectura automática de pendientes · 0.4.4
+# Lectura automática de pendientes · 0.4.5
 
 La extensión emparejada con el perfil Ventas recorre la bandeja activa de
 WhatsApp Web y abre las conversaciones por lotes. La persona no tiene que abrir
@@ -8,7 +8,7 @@ con los chats anteriores. Revisa otra vez cuando cambia el último mensaje.
 
 Requiere la Mac encendida, Chrome con WhatsApp Ventas abierto y la sesión
 vinculada. La app muestra el estado del lector y permite pausarlo en Conectar
-canales. Se pausa al usar WhatsApp, durante 30 segundos tras una interacción,
+canales. Se pausa durante 30 segundos tras una interacción,
 si hay una búsqueda activa o si el chat abierto contiene un borrador. Una sola
 pestaña emparejada puede tener el lector. No abre otras sesiones ni perfiles.
 
@@ -50,3 +50,23 @@ Después de actualizar una extensión local, recargar su tarjeta una vez y
 actualizar la pestaña de WhatsApp. Luego el recorrido es automático. La app y
 su código se conservan en el repositorio; la cola, las conversaciones y las
 credenciales permanecen fuera de Git.
+
+## Actualizacion del chat seleccionado
+
+La app incorpora entradas nuevas cada 5 segundos, independientemente de la
+sincronizacion de BD y aprobaciones. La BD se revisa cada 30 segundos. El lector
+prioriza revisar el telefono seleccionado cada 10 segundos, respetando pausas
+y disponibilidad de Chrome. Si hace falta buscarlo, usa solamente el buscador
+lateral y comprueba su telefono antes de importar; conserva busquedas del usuario.
+
+La ficha muestra los ultimos mensajes y la hora de su propia lectura, separada
+de la lectura global. Un borrador se identifica como texto editable no enviado.
+Si ya hubo una respuesta saliente, muestra espera de respuesta y no propone otro
+seguimiento inmediato. Las ediciones se conservan al llegar mensajes nuevos:
+el usuario puede conservar su texto con contexto actualizado o pedir otra
+sugerencia. Toda aprobacion anterior sigue invalidada tras cambiar el contexto.
+
+Un error Extension context invalidated indica que la pagina conserva scripts
+de una instancia anterior de la extension. Recargar la extension y actualizar
+la pestana renueva el contexto. Los errores historicos de Chrome pueden seguir
+listados; se deben distinguir de nuevos errores durante la validacion.

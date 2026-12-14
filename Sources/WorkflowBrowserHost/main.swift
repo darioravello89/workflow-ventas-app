@@ -27,7 +27,16 @@ while let header=exact(4) {
             reply(["ok":true]);continue
         }
         guard binding["profile"]as?String=="Ventas",binding["instanceId"]as?String==instance else{throw NSError(domain:"binding",code:3)}
-        if message["type"]as?String=="reader-status" {reply(["ok":true,"enabled":binding["autoReadPending"]as?Bool ?? true]);continue}
+        if message["type"]as?String=="reader-status" {
+            var control:[String:Any]=["ok":true,"enabled":binding["autoReadPending"]as?Bool ?? true]
+            if let data=try? Data(contentsOf:root.appendingPathComponent("browser-reader-focus.json")),
+               let focus=try? JSONSerialization.jsonObject(with:data)as?[String:Any],let phone=focus["phone"]as?String,
+               phone.range(of:"^[0-9]{8,15}$",options:.regularExpression) != nil,
+               let expires=focus["expiresAt"]as?Double,expires>Date().timeIntervalSince1970,expires<Date().addingTimeInterval(60).timeIntervalSince1970 {
+                control["focusPhone"]=phone
+            }
+            reply(control);continue
+        }
         if message["type"]as?String=="reader-progress" {
             guard let progress=message["progress"]as?[String:Any],let state=progress["state"]as?String,state.count<=120,
                   let pending=progress["pending"]as?Int,(0...2000).contains(pending),let observed=progress["observed"]as?Int,(0...2000).contains(observed)else{throw NSError(domain:"progress",code:4)}

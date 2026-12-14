@@ -19,7 +19,7 @@ test('worker refuses a message from another origin before native messaging',asyn
  vm.runInNewContext(fs.readFileSync('BrowserExtension/worker.js','utf8'),context);
  const response=await new Promise(resolve=>listener({type:'snapshot',snapshot:{}},{frameId:0,tab:{},url:'https://example.com'},resolve));assert.equal(response.ok,false);assert.equal(sends,0);
 });
-async function captureFixture({title='+54 9 11 5555-0000',contact=true,jid=null,directions=['in','out']}={}) {
+async function captureFixture({title='+54 9 11 5555-0000',contact=true,jid=null,directions=['in','out'],verifiedPhone=null,clearIdentity=false}={}) {
  const sent=[];
  const nodes=directions.map((direction,i)=>({
   getAttribute:()=>jid?`${direction==='in'?'false':'true'}_${jid}@c.us_${i}`:`OPAQUE${i}`,
@@ -28,9 +28,12 @@ async function captureFixture({title='+54 9 11 5555-0000',contact=true,jid=null,
  }));
  const header={querySelector:selector=>selector.includes('chat-title')?{textContent:title}:contact?{}:null};
  const main={querySelector:selector=>selector==='header'?header:null,querySelectorAll:()=>nodes};
- const context={document:{querySelector:()=>main,body:{}},MutationObserver:class{observe(){}},setInterval:()=>{},setTimeout:()=>{},clearTimeout:()=>{},chrome:{runtime:{sendMessage:async m=>{sent.push(m)}}}};
+ const context={document:{querySelector:selector=>selector==='#main header'?header:main,body:{}},MutationObserver:class{observe(){}},setInterval:()=>{},setTimeout:()=>{},clearTimeout:()=>{},chrome:{runtime:{sendMessage:async m=>{sent.push(m)}}}};
  vm.runInNewContext(fs.readFileSync('BrowserExtension/capture.js','utf8'),context);
- await Promise.resolve();return sent;
+ await Promise.resolve();
+ if(verifiedPhone){context.XSoftSalesReader.rememberPhone(title,verifiedPhone);await context.XSoftSalesReader.captureNow();}
+ if(clearIdentity){context.XSoftSalesReader.clearIdentity();await context.XSoftSalesReader.captureNow();}
+ return sent;
 }
 test('opaque IDs use verified visible international phone and explicit direction',async()=>{
  const sent=await captureFixture();assert.equal(sent.length,1);assert.equal(sent[0].snapshot.phone,'5491155550000');assert.deepEqual(Array.from(sent[0].snapshot.messages,m=>m.incoming),[true,false]);
@@ -46,4 +49,10 @@ test('conflicting identity and unknown message direction are excluded',async()=>
 test('consecutive messages use exact contact phone or visible outgoing status',async()=>{
  const sent=await captureFixture({directions:['in','phone-in','out','status-out','unknown']});
  assert.equal(sent.length,1);assert.deepEqual(Array.from(sent[0].snapshot.messages,m=>m.incoming),[true,true,false,false]);
+});
+test('named contacts require a verified phone and navigation clears that proof',async()=>{
+ assert.equal((await captureFixture({title:'Ana'})).length,0);
+ const sent=await captureFixture({title:'Ana',verifiedPhone:'5491155550000',clearIdentity:true});
+ assert.equal(sent.length,1);assert.equal(sent[0].snapshot.phone,'5491155550000');
+ assert.equal((await captureFixture({title:'Ana',contact:false,verifiedPhone:'5491155550000'})).length,0);
 });

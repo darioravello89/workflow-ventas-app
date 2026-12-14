@@ -2,8 +2,9 @@
 (() => {
   'use strict';
   let queue,busy=false,lastInput=Date.now(),leaseUntil=0,enabled=false,status='Iniciando lectura',resumed=false,lastTopProbe=0;
+  let focusPhone=null,lastFocusRead=0;
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  const clean=s=>String(s||'').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim();
+  const clean=s=>String(s||'').replace(/[\u200b-\u200f\ufeff\u202a-\u202e\u2066-\u2069]/g,'').trim();
   for(const name of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(name,event=>{if(event.isTrusted)lastInput=Date.now();},{capture:true,passive:true});
   function pane(){return document.querySelector('#pane-side');}
   function titleOf(row){return clean(row.querySelector('span[title]:not([data-testid="last-msg-status"])')?.getAttribute('title'));}
@@ -12,15 +13,18 @@
       const key=titleOf(element),labels=[...element.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')||'').join(' ');
       const titles=[...element.querySelectorAll('svg title')].map(e=>e.textContent||'').join(' ');
       const text=clean(element.innerText),preview=clean(element.querySelector('[data-testid="last-msg-status"]')?.getAttribute('title')||text);
-      return{element,key,preview,time:'',unread:/mensajes? no le[ií]dos?|unread messages?/i.test(labels),draft:/\bBorrador\s*:|\bDraft\s*:/i.test(text),group:/default-group|group-filled/i.test(titles)||!!element.querySelector('[data-icon="default-group"]')};
+      return{element,key,preview,time:'',scrollAt:pane()?.scrollTop||0,unread:/mensajes? no le[ií]dos?|unread messages?/i.test(labels),draft:/\bBorrador\s*:|\bDraft\s*:/i.test(text),group:/default-group|group-filled/i.test(titles)||!!element.querySelector('[data-icon="default-group"]')};
     }).filter(row=>row.key);
   }
   function hasDraft(){return !!clean(document.querySelector('#main [contenteditable="true"][role="textbox"]')?.textContent);}
-  function userBusy(){return Date.now()-lastInput<30000||document.hasFocus()||hasDraft()||globalThis.XSoftSalesReader?.busy();}
+  function pauseReason(){if(Date.now()-lastInput<30000)return 'Pausado por interacción reciente';if(hasDraft())return 'Pausado: hay un borrador en WhatsApp';if(globalThis.XSoftSalesReader?.busy())return 'Esperando la lectura actual';return null;}
+  function userBusy(){return !!pauseReason();}
   function filtered(){const search=document.querySelector('#side [contenteditable="true"][role="textbox"],#side input');return !!clean(search?.textContent||search?.value);}
   async function permission(){
     const result=await chrome.runtime.sendMessage({type:'reader-status'});
-    enabled=result?.ok===true&&result.enabled===true;leaseUntil=Date.now()+12000;return enabled;
+    enabled=result?.ok===true&&result.enabled===true;
+    const next=/^[0-9]{8,15}$/.test(result?.focusPhone||'')?result.focusPhone:null;if(next!==focusPhone)lastFocusRead=0;focusPhone=next;
+    leaseUntil=Date.now()+8000;return enabled;
   }
   async function report(value){
     status=value;await chrome.runtime.sendMessage({type:'reader-progress',progress:{state:value,pending:queue?.pending||0,observed:queue?.items.length||0,at:new Date().toISOString()}}).catch(()=>{});
@@ -48,7 +52,9 @@
     if(matches.length!==1||userBusy())return false;
     const signature=candidate.signature;
     const reader=globalThis.XSoftSalesReader;
-    matches[0].element.click();
+    reader.clearIdentity?.();
+    if(globalThis.XSoftChatSearch){if(!globalThis.XSoftChatSearch.openRow(matches[0].element))return false;}
+    else matches[0].element.click();
     if(!await waitFor(()=>reader.title()===candidate.key))return false;
     if(!await identify(candidate.key))return false;
     if(!await waitFor(()=>reader.snapshot()))return false;
@@ -58,10 +64,10 @@
     await sleep(1500);
     if(userBusy()||reader.title()!==candidate.key)return false;
     if(before!==JSON.stringify(reader.snapshot()?.messages)){await sleep(1500);if(userBusy()||reader.title()!==candidate.key)return false;}
-    const snapshot=reader.snapshot(),expected=/^\+/.test(candidate.key)?candidate.key.replace(/[^0-9]/g,''):null;
+    const snapshot=reader.snapshot(),expected=candidate.phone||(/^\+/.test(candidate.key)?candidate.key.replace(/[^0-9]/g,''):null);
     if(!snapshot||(expected&&snapshot.phone!==expected))return false;
     const result=await reader.captureNow();
-    if(result?.ok===true)queue.finish(candidate.key,signature,true);
+    if(result?.ok===true){candidate.phone=snapshot.phone;queue.finish(candidate.key,signature,true);}
     return result?.ok===true;
   }
   async function discover(){
@@ -74,6 +80,35 @@
       }
       if(!userBusy()){list.scrollTop=resumeAt;queue.cursor=resumeAt;}
       await save();await report('Revisando novedades y retomando recorrido');return;
+    }
+    if(focusPhone&&Date.now()-lastFocusRead>=10000&&!userBusy()){
+      lastFocusRead=Date.now();
+      const reader=globalThis.XSoftSalesReader;
+      if(reader.snapshot()?.phone===focusPhone){await reader.captureNow();await report('Actualizando el chat seleccionado');return;}
+      let item=queue.items.find(x=>x.phone===focusPhone||x.key.replace(/[^0-9]/g,'')===focusPhone);
+      if(!item&&globalThis.XSoftChatSearch){
+        const located=await globalThis.XSoftChatSearch.locate(focusPhone,()=>!userBusy());
+        if(located){
+          const row={element:located.element,key:titleOf(located.element),preview:clean(located.element.innerText),unread:false,scrollAt:0};
+          queue.discover([row]);item=queue.items.find(x=>x.key===row.key);
+          if(item){item.phone=focusPhone;try{await read(item,[row]);}finally{located.release();}}
+          else located.release();
+          await save();await report('Actualizando el chat seleccionado');return;
+        }
+      }
+      if(item){
+        const resumeAt=list.scrollTop;let visible=rows();
+        if(!visible.some(x=>x.key===item.key)){list.scrollTop=0;await sleep(300);visible=rows();}
+        if(!visible.some(x=>x.key===item.key)&&Number.isFinite(item.scrollAt)){list.scrollTop=item.scrollAt;await sleep(300);visible=rows();}
+        if(visible.some(x=>x.key===item.key)&&!userBusy())await read(item,visible);
+        else if(globalThis.XSoftChatSearch&&!userBusy()){
+          const located=await globalThis.XSoftChatSearch.locate(focusPhone,()=>!userBusy());
+          if(located){const row={element:located.element,key:titleOf(located.element),preview:clean(located.element.innerText),scrollAt:0};
+            if(row.key===item.key){try{await read(item,[row]);}finally{located.release();}}else located.release();}
+        }
+        if(!userBusy())list.scrollTop=resumeAt;
+        await save();await report('Actualizando el chat seleccionado');return;
+      }
     }
     const visible=rows().filter(row=>!/^(Administraci[oó]n|Cobros|Cobranzas|Soporte XSoft|Xsoft Sistemas)(\s|\(|$)/i.test(row.key));queue.discover(visible);
     const candidate=queue.next(visible.map(x=>x.key));
@@ -96,7 +131,7 @@
       if(!queue)queue=new globalThis.XSoftPendingQueue((await chrome.storage.local.get('salesPendingQueue')).salesPendingQueue);
       if(Date.now()>leaseUntil)await permission();
       if(!enabled){await report('Lectura pausada');return;}
-      if(userBusy()||filtered()){await report('Pausado mientras usás WhatsApp');return;}
+      if(userBusy()||filtered()){await report(pauseReason()||'Pausado: hay una búsqueda en WhatsApp');return;}
       if(!pane()){await report('Esperando WhatsApp');return;}
       await discover();
     }catch{await report('Lectura pendiente de reintento').catch(()=>{});}finally{busy=false;}

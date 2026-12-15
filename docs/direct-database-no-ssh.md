@@ -32,10 +32,21 @@ También debe revisar/revocar las claves compartidas de otras cuentas que aparez
 
 ## Conexión de BD sin túnel
 
-El saludo de MariaDB en 77.37.41.201:3306 se verificó sin autenticación: la versión es 10.11.16 y no anuncia capacidad SSL/TLS. No se envió la contraseña de vendedor por ese canal.
+Inicialmente MariaDB 10.11.16 en 77.37.41.201:3306 no anunciaba TLS. El 14 de diciembre de 2026 se habilitó desde la consola web root de Hostinger, sin crear conexiones ni claves SSH en la Mac.
 
 Renombrar a vendedor@% conserva contraseña/grants y permite orígenes remotos; no habilita TLS en MariaDB. Antes de ejecutar la migración, el servidor debe disponer de TLS y un certificado que valide para el host de conexión. Si se usa un certificado de CA privada, seleccionar esa CA en la app. No desactivar la validación para sortear este requisito.
 
 Ejecutar [el SQL de migración](../scripts/sql/enable-direct-sales-user.sql) con root en la instancia correcta, comprobando antes si ya existe vendedor@%. Su resultado debe ser `have_ssl=YES`, vendedor con Host `%` y `ssl_type=ANY`. El script no conoce ni cambia la contraseña y no amplía permisos de tablas. Configurar el firewall para los clientes autorizados de 3306 es una acción separada del administrador del servidor.
 
-La conexión productiva queda pendiente de estos cambios de servidor, de la ejecución del SQL y de una prueba autenticada desde la app. La versión 0.5.3 ya se instaló y se verificó visualmente al desbloquear la Mac: el formulario no tiene selector SSH ni intenta abrir config.json. El acceso directo productivo sigue pendiente de TLS en el servidor.
+### Verificación productiva · 14 de diciembre de 2026
+
+- Servidor de conexión: `mail.xsoft-sistemas.com:3306`, que resuelve a la misma IP. Usar el dominio para validar el nombre del certificado.
+- MariaDB: `have_ssl=YES`; `vendedor@%` conserva contraseña y permisos y tiene `REQUIRE SSL` (`ssl_type=ANY`). No se ejecutó el renombrado porque la cuenta `%` ya existía.
+- Certificado Let's Encrypt existente para ese dominio, vigente hasta el 17 de febrero de 2027. No se copiaron claves privadas a la Mac.
+- Configuración añadida: `/etc/my.cnf.d/z-workflow-tls.cnf`. Certificado y clave restringidos a mysql en `/etc/mysql-tls-workflow/`.
+- Hook `/etc/letsencrypt/renewal-hooks/deploy/60-workflow-mariadb-tls`: copia el certificado renovado y ejecuta `FLUSH SSL`. Su ejecución manual fue verificada; no se forzó una renovación de Let's Encrypt.
+- Reinicio de MariaDB verificado activo. El primer trabajo fue cancelado y la recuperación retiró temporalmente la configuración; se reactivó y el siguiente arranque confirmó TLS.
+- Desde esta Mac: negociación TLS 1.2 y certificado verificado con la confianza del sistema, sin CA privada ni desactivar validaciones.
+- Desde Workflow Ventas 0.5.3: conexión autenticada con vendedor, 35 fichas recientes cargadas, conexión guardada en el Llavero y pantalla principal con BD conectada.
+
+La retirada de accesos SSH de otros usuarios de macOS y la revocación remota de claves continúan con el alcance pendiente descrito arriba. Habilitar TLS no certifica esos otros trabajos.

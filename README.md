@@ -33,7 +33,7 @@ La clave dedicada y configuración local de meli se retiraron y se cerró el tú
 
 ## Paneles plegables · 0.5.2
 
-La fila completa del encabezado, incluido su espacio vacío, es un único botón para desplegar y replegar. Se aplica a los paneles principales, los anidados y Configuración; los controles dentro del contenido no activan el plegado.
+La fila completa del encabezado, incluido su espacio vacío, es un único botón para desplegar y replegar. Se aplica a los paneles principales y Configuración; los controles dentro del contenido no activan el plegado.
 
 ## Resumen del estado · 0.5.1
 

@@ -61,3 +61,13 @@ La revisión nativa de esta versión está bloqueada: CUA informó que la Mac es
 El código de túnel SSH fue retirado; se verificaron 92 pruebas Swift, incluidas las de BD descartable, y cuatro de la limpieza de archivos SSH con datos sintéticos. Estos resultados no acreditan instalación, acceso directo productivo o limpieza de cuentas protegidas de macOS. Esos pendientes están detallados en docs/direct-database-no-ssh.md.
 
 final result: blocked
+
+## Verificación posterior al desbloqueo · 0.5.3 instalada
+
+La Mac volvió a estar disponible. Se constató que la app instalada era 0.5.2 y mostraba el error del config.json retirado. Se cerró mediante su menú y se instaló la 0.5.3 con el instalador del repositorio, verificando versión y firma. El formulario abierto ya no tiene selector SSH ni muestra el error de archivo. No se recreó la clave ni la configuración del túnel.
+
+Se capturó la pantalla principal y se pulsó deliberadamente el espacio vacío derecho de cada cabecera, alejado del texto y de la flecha. En Más opciones, Conversación completa y Datos y seguimiento se verificó el ciclo Contraído → Expandido → Contraído mediante accesibilidad, con aparición y desaparición del contenido. Los tres se dejaron plegados. Esta comprobación resuelve el bloqueo visual previo de esos paneles principales; no acredita el mismo comportamiento de todos los paneles anidados o sheets.
+
+La conexión de BD sigue sin probarse con contraseña: el saludo del puerto 3306 se revalidó sin autenticación y aún no anuncia TLS. La limpieza de otros usuarios de macOS y la revocación remota siguen pendientes del administrador.
+
+final result: passed

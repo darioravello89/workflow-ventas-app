@@ -5,3 +5,6 @@ dist/
 *.local.*
 *.log
 .env*
+
+__pycache__/
+*.pyc

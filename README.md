@@ -1,4 +1,4 @@
-# Workflow Ventas para macOS · 0.5.1
+# Workflow Ventas para macOS · 0.5.3
 
 App nativa de XSoft para leer conversaciones de Ventas, editar propuestas y enviar el texto visible desde la Mac. La bandeja sigue el diseño elegido: cabecera compacta, lista lateral y una sola columna de respuesta, con detalles plegables.
 
@@ -22,6 +22,18 @@ El instalador compila, firma localmente e instala en `~/Applications/Workflow Ve
 - **Registro de envíos** es una vista separada del historial de conversaciones y conserva las operaciones y su conciliación.
 
 Los contadores describen las conversaciones ya detectadas en esta Mac, no todo WhatsApp ni toda la BD. El importador de BD sigue limitado a las últimas 100 fichas propias por sincronización.
+
+## Conexión directa sin SSH · 0.5.3
+
+Se retiraron el ejecutor y el selector del túnel. Las credenciales antiguas con túnel no se restauran como una conexión válida. El cliente solo conecta con TLS y validación del certificado; no hay modo sin SSL ni fallback SSH.
+
+La comprobación de 77.37.41.201:3306 del 14/12/2026 mostró que MariaDB aún no anuncia TLS. El servidor necesita configurarlo antes de que esta conexión directa pueda funcionar. El archivo [enable-direct-sales-user.sql](scripts/sql/enable-direct-sales-user.sql) permite renombrar vendedor@localhost a vendedor@%, conservando contraseña y permisos y exigiendo SSL; debe ejecutarlo un administrador en la BD después de habilitar TLS, comprobando que no exista ya otra cuenta vendedor@%.
+
+La clave dedicada y configuración local de meli se retiraron y se cerró el túnel. Los directorios de otros usuarios requieren permisos de administrador. El script [remove-production-ssh.py](scripts/security/remove-production-ssh.py) audita sin modificar por defecto; para aplicar a todas las cuentas, un administrador debe ejecutarlo con --all-users --apply. No borra identidades compartidas con otros destinos: esos accesos deben revocarse en el servidor. Ver [alcance y pendientes](docs/direct-database-no-ssh.md).
+
+## Paneles plegables · 0.5.2
+
+La fila completa del encabezado, incluido su espacio vacío, es un único botón para desplegar y replegar. Se aplica a los paneles principales, los anidados y Configuración; los controles dentro del contenido no activan el plegado.
 
 ## Resumen del estado · 0.5.1
 
@@ -51,7 +63,7 @@ El envío manual alternativo y la conciliación de operaciones anteriores se man
 
 La conversación completa, la ficha y el seguimiento permanecen plegados. Las indicaciones se guardan por contacto en esta Mac, sobreviven a la regeneración y se muestran como guía para editar; todavía no se interpretan mediante IA ni se sincronizan a XPortal.
 
-La conexión de BD usa vendedor y el túnel cifrado existente, con contraseña ingresada en la app y almacenamiento en el Llavero cuando está disponible. La app enlaza por teléfono inequívoco, releva mínimos explícitos, clasifica casos con evidencia y guarda la etiqueta comercial y su historial mediante un evento idempotente con lectura posterior. También lee las demás etiquetas autorizadas para filtrarlas. No reemplaza los IDs numéricos de etapa ni elimina etiquetas ajenas.
+La conexión de BD es directa, con vendedor y TLS verificado, con contraseña ingresada en la app y almacenamiento en el Llavero cuando está disponible. El soporte de túnel SSH se retiró en 0.5.3. La app enlaza por teléfono inequívoco, releva mínimos explícitos, clasifica casos con evidencia y guarda la etiqueta comercial y su historial mediante un evento idempotente con lectura posterior. También lee las demás etiquetas autorizadas para filtrarlas. No reemplaza los IDs numéricos de etapa ni elimina etiquetas ajenas.
 
 Ver [conexión de BD](docs/database-v4.md), [lector automático](docs/pending-reader.md) y [bandeja y envío](docs/inbox-v5.md).
 

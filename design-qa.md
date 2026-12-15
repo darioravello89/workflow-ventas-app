@@ -51,3 +51,13 @@ Se mantienen tipografía, colores, espacios y paneles plegables de la versión a
 La UI del caso real se verificó. La conexión de BD no se recuperó después de actualizar la firma local, por lo que no se afirma un guardado productivo del resumen. La escritura de notas y seguimiento se probó en MariaDB descartable, preservando notas anteriores, etapa y fecha de seguimiento, con reintentos idempotentes y bloqueo de identidad incorrecta o resumen anterior. No se enviaron mensajes reales.
 
 final result: passed
+
+## 0.5.3 · cabeceras completas y conexión sin SSH
+
+Se añadió un DisclosureGroupStyle compartido que usa un único botón para flecha, título y todo el espacio de la cabecera. El contenido queda fuera del botón; interactuar con campos o enlaces no pliega el panel. Se aplica también a Configuración. La compilación pasó.
+
+La revisión nativa de esta versión está bloqueada: CUA informó que la Mac está bloqueada y no pudo desbloquearla. No se sustituyó esa comprobación por un resultado de compilación ni se controló la UI por otro mecanismo. El bundle 0.5.3 está preparado; instalar y verificar abrir/cerrar los tres paneles por el texto y por el espacio vacío requiere que el usuario desbloquee la Mac.
+
+El código de túnel SSH fue retirado; se verificaron 92 pruebas Swift, incluidas las de BD descartable, y cuatro de la limpieza de archivos SSH con datos sintéticos. Estos resultados no acreditan instalación, acceso directo productivo o limpieza de cuentas protegidas de macOS. Esos pendientes están detallados en docs/direct-database-no-ssh.md.
+
+final result: blocked

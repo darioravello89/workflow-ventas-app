@@ -8,7 +8,6 @@ struct DatabaseConnectionView: View {
     @State private var port = "3306"
     @State private var password = ""
     @State private var ca = ""
-    @State private var useTunnel = true
     @State private var busy = false
     @State private var message = ""
     var body: some View {
@@ -25,10 +24,9 @@ struct DatabaseConnectionView: View {
                 TextField("Servidor", text: $host).textFieldStyle(.roundedBorder)
                 HStack { Text("Puerto"); TextField("3306", text: $port).textFieldStyle(.roundedBorder).frame(width: 90); Spacer(); Text("Usuario: vendedor · Base: xsoft") }
                 SecureField("Contraseña del usuario de BD vendedor", text: $password).textFieldStyle(.roundedBorder)
-                Toggle("Usar túnel SSH cifrado de esta Mac", isOn: $useTunnel)
                 DisclosureGroup("Certificado y alcance") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(useTunnel ? "La Mac verifica el servidor y abre el túnel autorizado. La BD recibe la conexión localmente; no necesita acceso desde cualquier IP. Lee las últimas 100 fichas de vendedor." : "Conexión TLS verificada. La cuenta de BD debe permitir el acceso desde esta Mac. Lee las últimas 100 fichas asignadas a vendedor.")
+                        Text("Conexión directa con TLS verificado, sin acceso SSH al servidor. La cuenta vendedor@% debe conservar sus permisos de prospectos. MariaDB necesita ofrecer TLS y un certificado válido para el servidor indicado.")
                         Button(ca.isEmpty ? "Seleccionar certificado CA (si corresponde)" : "Certificado CA seleccionado") {
                             let panel = NSOpenPanel(); panel.allowsMultipleSelection = false; panel.canChooseDirectories = false
                             if panel.runModal() == .OK { ca = panel.url?.path ?? "" }
@@ -37,7 +35,7 @@ struct DatabaseConnectionView: View {
                 }
                 Button(busy ? "Comprobando conexión…" : "Conectar con la BD") {
                     guard let number = Int(port) else { message = "Revisá el puerto."; return }
-                    let credentials = DatabaseCredentials(host: host.trimmingCharacters(in: .whitespacesAndNewlines), port: number, password: password, certificateAuthority: ca, useManagedTunnel: useTunnel)
+                    let credentials = DatabaseCredentials(host: host.trimmingCharacters(in: .whitespacesAndNewlines), port: number, password: password, certificateAuthority: ca)
                     busy = true; message = ""
                     Task {
                         defer { busy = false }
@@ -47,7 +45,7 @@ struct DatabaseConnectionView: View {
                 }.buttonStyle(.borderedProminent).disabled(busy || model.databaseBusy || password.isEmpty)
             }
             if !message.isEmpty { Text(message).font(.system(size: 15)).textSelection(.enabled) }
-        }.onAppear { if let saved = model.databaseCredentials { host = saved.host; port = String(saved.port); ca = saved.certificateAuthority; useTunnel = saved.useManagedTunnel == true } }
+        }.onAppear { if let saved = model.databaseCredentials { host = saved.host; port = String(saved.port); ca = saved.certificateAuthority } }
     }
 }
 

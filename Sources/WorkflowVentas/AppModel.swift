@@ -75,6 +75,10 @@ import WorkflowCore
             }.value
             if !UserDefaults.standard.bool(forKey: "salesSessionRestoreDisabled"), let tokens = restored.0 { self?.api.restoreSession(tokens) }
             if self?.databaseRestoreAllowed == true, !UserDefaults.standard.bool(forKey: "salesDatabaseRestoreDisabled"), let credentials = restored.1 {
+                guard credentials.useManagedTunnel != true else {
+                    self?.databaseStatus = "SSH retirado · configurá la conexión directa con TLS"
+                    return
+                }
                 self?.databaseCredentials = credentials; self?.databaseConfigured = true; self?.databaseSaved = true
             }
         }

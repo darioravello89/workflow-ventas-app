@@ -1,3 +1,5 @@
+> Actualización 0.5.3: el soporte SSH descrito históricamente abajo fue retirado de la app. La conexión actual es directa con TLS verificado. No recrear claves ni túneles de estas instrucciones anteriores. Ver [conexión sin SSH](direct-database-no-ssh.md).
+
 # Conexión directa y estados comerciales · 0.4.1
 
 ## Configuración en esta Mac

@@ -11,6 +11,7 @@ public struct DatabaseCredentials: Codable, Equatable {
         self.useManagedTunnel = useManagedTunnel
     }
     public func validate() throws {
+        guard useManagedTunnel != true else { throw WorkflowError.blocked("El acceso SSH fue retirado. Configurá nuevamente la conexión directa a la BD con TLS.") }
         guard host.range(of: "^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$", options: .regularExpression) != nil,
               (1...65535).contains(port), !password.isEmpty, !password.contains("\0"),
               !password.contains("\n"), !password.contains("\r") else { throw WorkflowError.blocked("Revisá el servidor, puerto y contraseña de la BD.") }
@@ -37,7 +38,6 @@ public struct LocalMariaDBRunner: SalesSQLRunner {
     public init() {}
     public func execute(_ sql: String, credentials: DatabaseCredentials) async throws -> String {
         try credentials.validate()
-        let tunnelPort = credentials.useManagedTunnel == true ? try await SalesDatabaseTunnel.shared.ensure(databaseHost: credentials.host, databasePort: credentials.port) : nil
         return try await Task.detached(priority: .utility) {
             let fm = FileManager.default
             let candidates = ["/opt/homebrew/bin/mariadb", "/opt/homebrew/bin/mysql", "/usr/local/bin/mariadb", "/usr/local/bin/mysql"]
@@ -61,11 +61,11 @@ public struct LocalMariaDBRunner: SalesSQLRunner {
             defer { try? stdin.close(); try? stdout.close(); try? stderr.close() }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = ["--defaults-file=" + config.path, "--protocol=TCP", "--host=" + (tunnelPort == nil ? credentials.host : "127.0.0.1"),
-                "--port=\(tunnelPort ?? credentials.port)", "--user=vendedor", "--database=xsoft", "--batch", "--raw", "--skip-column-names",
+            process.arguments = ["--defaults-file=" + config.path, "--protocol=TCP", "--host=" + credentials.host,
+                "--port=\(credentials.port)", "--user=vendedor", "--database=xsoft", "--batch", "--raw", "--skip-column-names",
                 "--default-character-set=utf8mb4", "--connect-timeout=8", "--skip-reconnect", "--local-infile=0"]
-            process.arguments! += tunnelPort == nil ? ["--ssl", "--ssl-verify-server-cert"] : ["--skip-ssl"]
-            if tunnelPort == nil && !credentials.certificateAuthority.isEmpty { process.arguments!.append("--ssl-ca=" + credentials.certificateAuthority) }
+            process.arguments! += ["--ssl", "--ssl-verify-server-cert"]
+            if !credentials.certificateAuthority.isEmpty { process.arguments!.append("--ssl-ca=" + credentials.certificateAuthority) }
             process.environment = ["PATH": "/usr/bin:/bin:/opt/homebrew/bin", "HOME": fm.homeDirectoryForCurrentUser.path]
             process.standardInput = stdin; process.standardOutput = stdout; process.standardError = stderr
             try process.run()
@@ -74,7 +74,7 @@ public struct LocalMariaDBRunner: SalesSQLRunner {
             process.waitUntilExit(); timeout.cancel()
             guard process.terminationStatus == 0 else {
                 let error = (try? String(contentsOf: errors)) ?? ""
-                if error.localizedCaseInsensitiveContains("server does not support") || error.localizedCaseInsensitiveContains("does not support ssl") { throw WorkflowError.blocked("La BD no ofrece TLS. Necesitás un túnel SSH verificado o habilitar TLS en el servidor.") }
+                if error.localizedCaseInsensitiveContains("server does not support") || error.localizedCaseInsensitiveContains("does not support ssl") { throw WorkflowError.blocked("El servidor de BD no ofrece TLS. Habilitá TLS en MariaDB para usar la conexión directa; la app ya no admite SSH.") }
                 if error.contains("2026") || error.localizedCaseInsensitiveContains("certificate") { throw WorkflowError.blocked("No se pudo verificar el certificado TLS de la BD. Revisá el servidor y el certificado CA.") }
                 if error.contains("1045") { throw WorkflowError.blocked("La BD rechazó el usuario vendedor o su contraseña, o el host no está habilitado.") }
                 if error.contains("1142") || error.contains("1143") { throw WorkflowError.blocked("Falta un permiso de prospectos para vendedor. Revisá el script de permisos.") }
@@ -101,7 +101,7 @@ public struct DirectSalesDatabase {
         let output = try await runner.execute("SELECT CURRENT_USER(); SHOW SESSION STATUS LIKE 'Ssl_cipher'; SELECT ID_Prospecto,Nombre_Contacto,Telefono,ID_Rubro,ID_Usuario FROM xsoft.t_emp_Prospecto LIMIT 0; SELECT JSON_OBJECT('engine',ENGINE) FROM information_schema.TABLES WHERE TABLE_SCHEMA='xsoft' AND TABLE_NAME IN ('t_emp_Prospecto','t_emp_ProspectoSeguimiento');", credentials: credentials)
         let lines = output.split(separator: "\n")
         guard lines.first?.hasPrefix("vendedor@") == true,
-              (credentials.useManagedTunnel == true || lines.contains(where: { $0.hasPrefix("Ssl_cipher\t") && $0.split(separator: "\t").count == 2 })) else { throw WorkflowError.blocked("La conexión debe usar vendedor y cifrado TLS o el túnel SSH verificado.") }
+              lines.contains(where: { $0.hasPrefix("Ssl_cipher\t") && $0.split(separator: "\t").count == 2 }) else { throw WorkflowError.blocked("La conexión directa debe usar vendedor y un cifrado TLS verificado.") }
         struct TableEngine: Decodable { var engine: String }
         let engines = try rows(output, as: TableEngine.self)
         guard engines.count == 2, engines.allSatisfy({ $0.engine.lowercased() == "innodb" }) else { throw WorkflowError.blocked("Las tablas de prospectos y seguimientos deben admitir transacciones InnoDB antes de habilitar la conexión.") }
